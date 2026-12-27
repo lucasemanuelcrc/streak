@@ -177,7 +177,9 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | 4. Conta | Login, sincronização, importar e exportar |
 | 5. Extras | Água, medidas, calculadoras, Health Connect |
 
-**Já existe na 0.1:** começar vazio, montar treinos simples, registrar séries, sugestão de carga, descanso de 90 s com o app aberto, gráfico por exercício, sequência e exportação.
+**Etapa 1 pronta na 0.2.** Por enquanto as séries ficam dentro do registro do treino, e bloco, data da última mudança e marca de apagado entram com o bi-set (etapa 2) e a sincronização (etapa 4).
+
+**Já existia na 0.1:** começar vazio, montar treinos simples, registrar séries, sugestão de carga, descanso de 90 s com o app aberto, gráfico por exercício, sequência e exportação.
 
 ## 8. Decisões (27/12/2026)
 

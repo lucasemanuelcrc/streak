@@ -2,9 +2,13 @@
 
 Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet. Parte da [Prumo](https://github.com/lucasemanuelcrc).
 
-## Recursos da versão 0.1
+## Recursos da versão 0.2
 
-- Começa vazio: você monta os seus treinos
+- Começa vazio: você monta os seus programas
+- Divisões AB, ABC, ABC 2×, ABCD, ABCDE, full body, push/pull/legs ou livre
+- Dias fixos para cada treino, com sugestão, e aviso do treino que ficou para trás
+- Busca de exercícios por nome, músculo e equipamento, e criação dos seus
+- Treino livre, montado na hora
 - Carga e repetições sugeridas por progressão dupla, com o porquê
 - Registro da série em um toque, com o peso descendo pelo fio
 - Descanso de 90 segundos, com vibração

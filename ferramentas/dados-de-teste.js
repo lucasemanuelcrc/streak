@@ -40,21 +40,32 @@ const sessoes = datas.map(d => {
 
 const estado = {
   versao: 1,
-  treinos: treinos.map(t => ({ id: t.id, nome: t.nome, itens: t.ex.map(([e]) => ({ e, s: 3, min: 8, max: 12 })) })),
+  treinos: treinos.map(t => ({ id: t.id, nome: t.nome, dias: 1 << (t.dia - 1), itens: t.ex.map(([e]) => ({ e, s: 3, min: 8, max: 12 })) })),
   sessoes,
   proprios: [{ nome: 'Supino declinado', musculo: 'PEITO', salto: 2.5 }],
 }
 
 rodar(['shell', 'am', 'force-stop', APP])
-const antes = rodar(['exec-out', 'run-as', APP, 'cat', 'files/streak.json'])
-if (antes.startsWith('{')) {
-  const copia = path.join(os.tmpdir(), `streak-antes-${Date.now()}.json`)
-  fs.writeFileSync(copia, antes)
+// Guarda uma cópia do banco atual antes de trocar. O -wal tem as últimas gravações.
+const banco = ['streak.db', 'streak.db-wal', 'streak.db-shm']
+const existe = arq => rodar(['shell', `run-as ${APP} sh -c 'test -f ${arq} && echo sim || true'`]).trim() === 'sim'
+if (existe('databases/streak.db')) {
+  const copia = fs.mkdtempSync(path.join(os.tmpdir(), 'streak-antes-'))
+  for (const nome of banco.filter(n => existe('databases/' + n)))
+    fs.writeFileSync(path.join(copia, nome), execFileSync(adb, ['-e', 'exec-out', 'run-as', APP, 'cat', 'databases/' + nome]))
   console.log('Cópia do que havia:', copia)
 }
-rodar(['exec-in', `run-as ${APP} sh -c 'mkdir -p files && cat > files/streak.json'`], JSON.stringify(estado))
+rodar(['shell', 'run-as', APP, 'rm', '-f', ...banco.map(n => 'databases/' + n), 'files/streak.json.importado'])
 
-const gravado = JSON.parse(rodar(['exec-out', 'run-as', APP, 'cat', 'files/streak.json']))
-require('assert').deepStrictEqual(gravado, estado)
+// O app importa o formato da versão 0.1 quando o banco está vazio.
+// shell, e não exec-in: este volta antes de o aparelho terminar de gravar.
+rodar(['shell', '-T', `run-as ${APP} sh -c 'mkdir -p files && cat > files/streak.json'`], JSON.stringify(estado))
+require('assert').deepStrictEqual(JSON.parse(rodar(['exec-out', 'run-as', APP, 'cat', 'files/streak.json'])), estado)
 rodar(['shell', 'am', 'start', '-n', `${APP}/app.streak.MainActivity`])
+
+const limite = Date.now() + 20000
+while (!existe('files/streak.json.importado')) {
+  if (Date.now() > limite) throw new Error('O app não importou os dados. Ele está na versão 0.2 ou mais nova?')
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500)
+}
 console.log(`Pronto: ${estado.treinos.length} treinos e ${sessoes.length} sessões.`)

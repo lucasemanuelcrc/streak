@@ -5,7 +5,6 @@ import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -31,16 +30,19 @@ class MainActivity : ComponentActivity() {
         val cofre = Cofre(this)
         var estado by mutableStateOf(cofre.ler())
         fun mudar(novo: Estado) {
+            cofre.gravar(estado, novo)
             estado = novo
-            cofre.gravar(novo)
         }
 
         setContent {
             var aba by rememberSaveable { mutableIntStateOf(0) }
-            var editando by rememberSaveable { mutableStateOf<Long?>(null) } // 0 = treino novo
+            var criandoPrograma by rememberSaveable { mutableStateOf(false) }
+            var programaAberto by rememberSaveable { mutableStateOf<Long?>(null) }
+            var treinoAberto by rememberSaveable { mutableStateOf<Long?>(null) }
             val andamento = estado.andamento
-            val treinoAtual = estado.treinos.find { it.id == andamento?.treino && it.itens.isNotEmpty() }
-            val treinando = andamento != null && treinoAtual != null
+            val programa = estado.programas.find { it.id == programaAberto }
+            val treino = estado.treinos.find { it.id == treinoAberto }
+            val treinando = andamento != null
             // O treino é em modo escuro, para a academia.
             val cores = if (treinando) ESCURO else CLARO
             LaunchedEffect(treinando) {
@@ -48,43 +50,50 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(barras, barras)
             }
 
-            fun comecar(t: Treino) = mudar(estado.copy(andamento = Andamento(t.id, LocalDate.now(), emptyList())))
+            fun comecar(t: Treino?) = mudar(estado.copy(andamento = Andamento(t?.id, t?.nome ?: "Treino livre", LocalDate.now(), System.currentTimeMillis(), t?.itens.orEmpty())))
+            fun criar(x: Exercicio) = mudar(estado.copy(proprios = estado.proprios + x))
 
             CompositionLocalProvider(LocalCores provides cores) {
                 MaterialTheme(if (treinando) darkColorScheme(primary = LASER) else lightColorScheme(primary = CLARO.verde)) {
                     Column(Modifier.fillMaxSize().background(cores.fundo).safeDrawingPadding()) {
                         Box(Modifier.weight(1f)) {
                             when {
-                                andamento != null && treinoAtual != null -> Treinando(
-                                    estado, treinoAtual, andamento,
+                                andamento != null -> Treinando(
+                                    estado, andamento,
                                     mudar = { mudar(estado.copy(andamento = it)) },
+                                    criar = ::criar,
                                     terminar = {
-                                        mudar(estado.copy(sessoes = estado.sessoes + Sessao(andamento.dia, andamento.treino, andamento.series), andamento = null))
+                                        val feita = Sessao(novoId(), andamento.dia, andamento.treino, andamento.nome, andamento.inicio, System.currentTimeMillis(), andamento.series)
+                                        mudar(estado.copy(sessoes = estado.sessoes + feita, andamento = null))
+                                        programaAberto = null
                                         aba = 2
                                     },
                                     descartar = { mudar(estado.copy(andamento = null)) },
                                 )
-                                editando != null -> {
-                                    val original = estado.treinos.find { it.id == editando }
-                                    BackHandler { editando = null }
-                                    Editor(
-                                        estado, original,
-                                        salvar = { t ->
-                                            val lista = if (original == null) estado.treinos + t else estado.treinos.map { if (it.id == t.id) t else it }
-                                            mudar(estado.copy(treinos = lista))
-                                            editando = null
-                                        },
-                                        apagar = original?.let { o -> { mudar(estado.copy(treinos = estado.treinos - o)); editando = null } },
-                                        criar = { mudar(estado.copy(proprios = estado.proprios + it)) },
-                                        voltar = { editando = null },
-                                    )
+                                treino != null -> Editor(
+                                    estado, treino,
+                                    salvar = { t -> mudar(estado.copy(treinos = estado.treinos.map { if (it.id == t.id) t else it })); treinoAberto = null },
+                                    apagar = { mudar(estado.copy(treinos = estado.treinos - treino)); treinoAberto = null },
+                                    criar = ::criar,
+                                    voltar = { treinoAberto = null },
+                                )
+                                criandoPrograma -> NovoPrograma({ criandoPrograma = false }) { divisao, nome ->
+                                    val p = Programa(novoId(), nome, divisao, LocalDate.now(), ativo = estado.ativo == null)
+                                    val vazios = divisao.treinos.mapIndexed { i, t -> Treino(novoId(), p.id, t, i, bits(divisao.dias[i])) }
+                                    mudar(estado.copy(programas = estado.programas + p, treinos = estado.treinos + vazios))
+                                    criandoPrograma = false
+                                    aba = 1
+                                    programaAberto = p.id
                                 }
-                                aba == 0 -> Hoje(estado, ::comecar) { editando = 0 }
-                                aba == 1 -> Treinos(estado, { editando = it?.id ?: 0 }, ::comecar)
+                                programa != null -> TelaPrograma(estado, programa, ::mudar, { treinoAberto = it.id }, ::comecar) { programaAberto = null }
+                                aba == 0 -> Hoje(estado, ::comecar, { if (estado.programas.isEmpty()) criandoPrograma = true else aba = 1 }) { p ->
+                                    mudar(estado.copy(programas = estado.programas.map { if (it.id == p.id) p else it }))
+                                }
+                                aba == 1 -> Programas(estado, { programaAberto = it.id }, { criandoPrograma = true }, ::mudar)
                                 else -> Evolucao(estado, { exportar(estado) })
                             }
                         }
-                        if (!treinando && editando == null) Row(Modifier.fillMaxWidth().background(cores.cartao)) {
+                        if (!treinando && treino == null && programa == null && !criandoPrograma) Row(Modifier.fillMaxWidth().background(cores.cartao)) {
                             ABAS.forEachIndexed { i, nome ->
                                 Column(
                                     Modifier.weight(1f).clickable(role = Role.Tab) { aba = i },

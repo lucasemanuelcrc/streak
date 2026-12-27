@@ -1,21 +1,73 @@
 package app.streak
 
+import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import kotlin.random.Random
 
 enum class Musculo(val nome: String) {
     PEITO("Peito"), COSTAS("Costas"), OMBROS("Ombros"), BICEPS("Bíceps"), TRICEPS("Tríceps"),
     PERNAS("Quadríceps"), POSTERIOR("Posterior"), GLUTEOS("Glúteos"), PANTURRILHA("Panturrilha"), ABDOMEN("Abdômen")
 }
 
-/** [salto] é quanto a carga sobe quando todas as séries batem o topo da faixa. */
-data class Exercicio(val nome: String, val musculo: Musculo, val salto: Double = 2.5)
+enum class Equipamento(val nome: String) {
+    BARRA("Barra"), HALTER("Halter"), MAQUINA("Máquina"), POLIA("Polia"), CORPO("Peso do corpo")
+}
 
-data class Item(val exercicio: String, val series: Int = 3, val min: Int = 8, val max: Int = 12)
-data class Treino(val id: Long, val nome: String, val itens: List<Item>)
-data class Serie(val exercicio: String, val kg: Double, val reps: Int)
-data class Sessao(val dia: LocalDate, val treino: Long, val series: List<Serie>)
+/** [dias] traz, para cada treino da divisão, os dias sugeridos (1 = segunda). */
+enum class Divisao(val nome: String, val treinos: List<String>, val dias: List<List<Int>>) {
+    AB("AB", listOf("A", "B"), listOf(listOf(1, 4), listOf(2, 5))),
+    ABC("ABC", listOf("A", "B", "C"), listOf(listOf(1), listOf(3), listOf(5))),
+    ABC2X("ABC 2×", listOf("A", "B", "C"), listOf(listOf(1, 4), listOf(2, 5), listOf(3, 6))),
+    ABCD("ABCD", listOf("A", "B", "C", "D"), listOf(listOf(1), listOf(2), listOf(4), listOf(5))),
+    ABCDE("ABCDE", listOf("A", "B", "C", "D", "E"), listOf(listOf(1), listOf(2), listOf(3), listOf(4), listOf(5))),
+    FULL("Full body", listOf("Full body"), listOf(listOf(1, 3, 5))),
+    PPL("Push, pull, legs", listOf("Push", "Pull", "Legs"), listOf(listOf(1, 4), listOf(2, 5), listOf(3, 6))),
+    LIVRE("Livre", listOf("A"), listOf(emptyList())),
+}
+
+fun novoId(): Long = Random.nextLong(1, Long.MAX_VALUE)
+
+/** Dias da semana guardados num número: o bit 0 é a segunda. */
+fun bit(dia: Int) = 1 shl (dia - 1)
+fun bits(dias: List<Int>) = dias.fold(0) { soma, d -> soma or bit(d) }
+fun Treino.cai(d: LocalDate) = dias and bit(d.dayOfWeek.value) != 0
+
+/** Liga ou desliga um dia num treino. Cada dia pertence a um treino só do programa. */
+fun alternarDia(treinos: List<Treino>, id: Long, dia: Int): List<Treino> {
+    val programa = treinos.first { it.id == id }.programa
+    return treinos.map {
+        when {
+            it.id == id -> it.copy(dias = it.dias xor bit(dia))
+            it.programa == programa -> it.copy(dias = it.dias and bit(dia).inv())
+            else -> it
+        }
+    }
+}
+
+/** O treino mais recente dos últimos 6 dias que ficou sem fazer, contando a partir de quando o programa foi ativado. */
+fun pendente(treinos: List<Treino>, sessoes: List<Sessao>, programa: Programa, hoje: LocalDate): Pair<Treino, LocalDate>? =
+    (1L..6L).asSequence().map { hoje.minusDays(it) }
+        .filter { it >= programa.desde && it !in programa.pulados }
+        .mapNotNull { d -> treinos.find { it.cai(d) }?.let { it to d } }
+        .firstOrNull { (t, d) -> !t.cai(hoje) && sessoes.none { it.treino == t.id && it.dia >= d } }
+
+/** Só um programa fica ativo, e a agenda dele começa a contar em [hoje]. */
+fun ativar(programas: List<Programa>, id: Long, hoje: LocalDate) =
+    programas.map { if (it.id == id) it.copy(ativo = true, desde = hoje) else it.copy(ativo = false) }
+
+fun <T> List<T>.mover(de: Int, para: Int): List<T> =
+    if (de !in indices || para !in indices) this else toMutableList().apply { add(para, removeAt(de)) }
+
+fun semAcento(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+/** O que gravar e o que apagar para o banco sair de [antes] e chegar em [depois]. */
+fun <T> mudancas(antes: List<T>, depois: List<T>, id: (T) -> Any): Pair<List<T>, List<T>> {
+    val velhos = antes.associateBy(id)
+    val ficam = depois.map(id).toSet()
+    return depois.filter { velhos[id(it)] != it } to antes.filter { id(it) !in ficam }
+}
 
 data class Sugestao(val kg: Double, val reps: Int, val porque: String)
 
@@ -52,32 +104,35 @@ fun sequencia(dias: Collection<LocalDate>, hoje: LocalDate): Int {
     return n
 }
 
-/** O treino depois do último feito, na ordem da lista. */
-fun proximo(treinos: List<Treino>, sessoes: List<Sessao>): Treino? {
-    if (treinos.isEmpty()) return null
-    val ultimo = sessoes.lastOrNull()?.treino
-    return treinos[(treinos.indexOfFirst { it.id == ultimo } + 1) % treinos.size]
-}
-
 fun seriesPorMusculo(sessoes: List<Sessao>, catalogo: List<Exercicio>, hoje: LocalDate): Map<Musculo, Int> {
-    val de = catalogo.associate { it.nome to it.musculo }
+    val de = catalogo.associate { it.id to it.musculo }
     return sessoes.filter { it.dia > hoje.minusDays(7) }.flatMap { it.series }
         .mapNotNull { de[it.exercicio] }.groupingBy { it }.eachCount()
 }
 
-private fun ex(m: Musculo, vararg nomes: String, salto: Double = 2.5) = nomes.map { Exercicio(it, m, salto) }
+private fun ex(m: Musculo, e: Equipamento, vararg nomes: String) =
+    nomes.map { Exercicio(it, m, if (e == Equipamento.CORPO) 0.0 else 2.5, e) }
 
-val CATALOGO: List<Exercicio> = with(Musculo.PEITO) {
-    ex(this, "Supino reto", "Supino inclinado halter", "Supino máquina", "Crucifixo", "Crossover") +
-        ex(this, "Flexão", salto = 0.0) +
-        ex(Musculo.COSTAS, "Puxada frente", "Remada curvada", "Remada baixa", "Remada unilateral", "Levantamento terra") +
-        ex(Musculo.COSTAS, "Barra fixa", salto = 0.0) +
-        ex(Musculo.OMBROS, "Desenvolvimento", "Elevação lateral", "Elevação frontal", "Crucifixo inverso") +
-        ex(Musculo.BICEPS, "Rosca direta", "Rosca alternada", "Rosca martelo", "Rosca Scott") +
-        ex(Musculo.TRICEPS, "Tríceps polia", "Tríceps testa", "Tríceps corda", "Tríceps francês") +
-        ex(Musculo.PERNAS, "Agachamento livre", "Leg press", "Cadeira extensora", "Agachamento hack", "Avanço") +
-        ex(Musculo.POSTERIOR, "Mesa flexora", "Cadeira flexora", "Stiff") +
-        ex(Musculo.GLUTEOS, "Elevação pélvica", "Cadeira abdutora", "Glúteo na polia") +
-        ex(Musculo.PANTURRILHA, "Panturrilha em pé", "Panturrilha sentado") +
-        ex(Musculo.ABDOMEN, "Abdominal", "Prancha", "Elevação de pernas", salto = 0.0)
+/** O id de um exercício do catálogo é o nome com que ele nasceu: se o nome mudar, o id fica. */
+val CATALOGO: List<Exercicio> = run {
+    val barra = Equipamento.BARRA
+    val halter = Equipamento.HALTER
+    val maquina = Equipamento.MAQUINA
+    val polia = Equipamento.POLIA
+    val corpo = Equipamento.CORPO
+    ex(Musculo.PEITO, barra, "Supino reto") + ex(Musculo.PEITO, halter, "Supino inclinado halter", "Crucifixo") +
+        ex(Musculo.PEITO, maquina, "Supino máquina") + ex(Musculo.PEITO, polia, "Crossover") + ex(Musculo.PEITO, corpo, "Flexão") +
+        ex(Musculo.COSTAS, polia, "Puxada frente", "Remada baixa") + ex(Musculo.COSTAS, barra, "Remada curvada", "Levantamento terra") +
+        ex(Musculo.COSTAS, halter, "Remada unilateral") + ex(Musculo.COSTAS, corpo, "Barra fixa") +
+        ex(Musculo.OMBROS, halter, "Desenvolvimento", "Elevação lateral", "Elevação frontal") + ex(Musculo.OMBROS, maquina, "Crucifixo inverso") +
+        ex(Musculo.BICEPS, barra, "Rosca direta", "Rosca Scott") + ex(Musculo.BICEPS, halter, "Rosca alternada", "Rosca martelo") +
+        ex(Musculo.TRICEPS, polia, "Tríceps polia", "Tríceps corda") + ex(Musculo.TRICEPS, barra, "Tríceps testa") +
+        ex(Musculo.TRICEPS, halter, "Tríceps francês") +
+        ex(Musculo.PERNAS, barra, "Agachamento livre") + ex(Musculo.PERNAS, maquina, "Leg press", "Cadeira extensora", "Agachamento hack") +
+        ex(Musculo.PERNAS, halter, "Avanço") +
+        ex(Musculo.POSTERIOR, maquina, "Mesa flexora", "Cadeira flexora") + ex(Musculo.POSTERIOR, barra, "Stiff") +
+        ex(Musculo.GLUTEOS, barra, "Elevação pélvica") + ex(Musculo.GLUTEOS, maquina, "Cadeira abdutora") +
+        ex(Musculo.GLUTEOS, polia, "Glúteo na polia") +
+        ex(Musculo.PANTURRILHA, maquina, "Panturrilha em pé", "Panturrilha sentado") +
+        ex(Musculo.ABDOMEN, corpo, "Abdominal", "Prancha", "Elevação de pernas")
 }
