@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
                                         voltar = { editando = null },
                                     )
                                 }
-                                aba == 0 -> Hoje(estado, ::comecar) { mudar(estado.copy(treinos = it)) }
+                                aba == 0 -> Hoje(estado, ::comecar) { editando = 0 }
                                 aba == 1 -> Treinos(estado, { editando = it?.id ?: 0 }, ::comecar)
                                 else -> Evolucao(estado, { exportar(estado) })
                             }

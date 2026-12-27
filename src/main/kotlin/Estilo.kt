@@ -20,6 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,10 +36,18 @@ val LASER = Color(0xFF10C97F)
 
 val LocalCores = staticCompositionLocalOf { CLARO }
 
+/** Sora, a fonte da Prumo: um arquivo só, com o peso ajustado por variação. */
+@OptIn(ExperimentalTextApi::class)
+private val SORA = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold).map {
+        Font(R.font.sora, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+    },
+)
+
 @Composable
 fun Texto(texto: String, tamanho: Int = 15, peso: FontWeight = FontWeight.Normal, cor: Color = LocalCores.current.tinta, modifier: Modifier = Modifier) =
     Text(
-        texto, modifier = modifier, color = cor, fontSize = tamanho.sp, fontWeight = peso,
+        texto, modifier = modifier, color = cor, fontSize = tamanho.sp, fontWeight = peso, fontFamily = SORA,
         lineHeight = (tamanho * if (tamanho > 24) 1.1f else 1.4f).sp,
         letterSpacing = if (tamanho > 24) (-tamanho * 0.04f).sp else 0.sp,
     )

@@ -1,0 +1,205 @@
+# Streak: como o app vai funcionar
+
+Proposta de como o app vai funcionar. 27/12/2026. As decisões tomadas estão no fim.
+
+## 1. Regras do produto
+
+1. **Começa vazio.** Nenhum treino pronto. Você monta tudo.
+2. **Registrar uma série leva um toque.**
+3. **Funciona sem internet.** A conta é opcional e serve para backup e troca de aparelho.
+4. **Tudo interligado.** O que você faz numa tela atualiza as outras.
+5. **Histórico não muda sozinho.** Editar ou apagar um treino não altera o que já foi feito.
+
+## 2. Como os apps conhecidos funcionam
+
+- **Hevy:** rotinas reutilizáveis organizadas em pastas; também dá para começar um treino vazio e depois salvar como rotina. Na tela de treino aparece o que você fez da última vez, na mesma rotina ou em qualquer uma.
+- **Strong:** modelos de treino (3 no grátis), série marcada como aquecimento, drop-set ou falha, esforço de 6 a 10, descanso que dispara sozinho. Calculadoras de anilhas e aquecimento são pagas.
+- **MFIT:** o personal monta a ficha, o aluno executa, com vídeo do exercício e histórico de carga.
+
+## 3. Como o treino se organiza
+
+```
+Programa (a divisão)  →  Treino (A, B, C…)  →  Bloco (exercício ou bi-set)  →  Série
+```
+
+### Divisões
+
+Ao criar um programa, você escolhe a divisão e o app cria as letras **vazias**.
+
+| Divisão | Dias na semana | Exemplo comum (só como referência) |
+|---|---|---|
+| AB | 2 a 4 | superior / inferior |
+| ABC | 3 | peito, ombro, tríceps / costas, bíceps / pernas, abdômen |
+| ABC 2× | 6 | o ABC duas vezes |
+| ABCD | 4 | peito, tríceps / costas, bíceps / pernas / ombros |
+| ABCDE | 5 | peito / costas / pernas / ombros / braços |
+| Full body | 2 a 3 | o corpo todo em cada dia |
+| Push, pull, legs | 3 a 6 | empurrar / puxar / pernas |
+| Livre | qualquer | você dá os nomes |
+
+### Dias de cada treino (decidido: dias fixos)
+
+Cada letra fica presa a dias da semana. O app **sugere** os dias conforme a divisão e você troca o que quiser. Um treino pode ter mais de um dia; os dias sem treino são de descanso.
+
+| Divisão | Sugestão do app |
+|---|---|
+| AB (4 dias) | seg A, ter B, qui A, sex B |
+| ABC | seg A, qua B, sex C |
+| ABC 2× | seg A, ter B, qua C, qui A, sex B, sáb C |
+| ABCD | seg A, ter B, qui C, sex D |
+| ABCDE | seg A, ter B, qua C, qui D, sex E |
+| Full body | seg, qua, sex |
+| Push, pull, legs (6 dias) | seg push, ter pull, qua legs, qui push, sex pull, sáb legs |
+
+- **Hoje** mostra o treino do dia da semana, ou "Descanso", com a opção de treinar mesmo assim.
+- **Faltou num dia:** o app oferece fazer o treino depois, sem mudar os dias.
+
+### Séries e métodos
+
+- **Tipo de série:** aquecimento, normal, até a falha, drop-set, rest-pause. Aquecimento não conta para recorde nem volume.
+- **Agrupamento:** bi-set e tri-set (exercícios seguidos, descanso só no fim).
+- **Atalhos de montagem:** pirâmide, GVT (10×10), FST-7 (7 séries com 30 s). São só jeitos rápidos de preencher as séries.
+- **Por exercício:** faixa de repetições, descanso próprio, cadência, anotação e esforço (quantas repetições sobraram).
+
+## 4. Telas
+
+Quatro abas: **Hoje, Treinos, Evolução, Você**.
+
+```mermaid
+flowchart LR
+  Hoje --> Andamento[Treino em andamento] --> Resumo --> Evolução
+  Hoje --> Livre[Treino livre] --> Andamento
+  Treinos --> Programa --> Editor[Editor do treino] --> Buscar[Buscar exercício] --> Detalhe[Detalhe do exercício]
+  Programa --> Andamento
+  Evolução --> Historico[Histórico] --> Sessao[Treino feito]
+  Evolução --> Detalhe
+  Você --> Conta
+  Você --> Ajustes
+```
+
+| Tela | O que mostra | O que dá para fazer |
+|---|---|---|
+| Boas-vindas (uma vez) | O que é o app e o perfil (seção 5) | Preencher ou pular; começar sem conta, ou entrar |
+| Hoje, vazia | Convite para montar | Criar programa, treino livre |
+| Hoje | Treino do dia ou descanso, semana, sequência | Começar, trocar de treino, pular |
+| Treinos | Seus programas | Criar, ativar, duplicar, arquivar |
+| Programa | As letras e os dias de cada uma | Reordenar, escolher os dias, aceitar a sugestão |
+| Editor do treino | Exercícios, séries, descanso | Juntar em bi-set, reordenar, duplicar |
+| Buscar exercício | Lista com filtro por músculo e equipamento | Escolher vários, criar o seu |
+| Detalhe do exercício | Como fazer, histórico, recorde, gráfico | Anotar, editar o que você criou |
+| Treino em andamento | Série atual, última vez, sugestão, descanso | Marcar, trocar ou incluir exercício, pausar |
+| Resumo | Duração, volume, recordes | Salvar mudanças no treino, anotar |
+| Evolução | Carga por exercício, séries por músculo, semanas | Mudar período |
+| Histórico | Calendário dos treinos | Abrir, corrigir, apagar |
+| Água (etapa 5) | Meta, quanto já bebeu, últimos 7 dias | Somar copos, desfazer, mudar a meta, ligar lembretes |
+| Você | Perfil e ajustes | Conta, backup, exportar, importar, kg ou lb, descanso padrão, apagar tudo |
+
+**Mais adiante:** medidas e fotos do corpo, calculadora de anilhas, de aquecimento e de carga máxima.
+
+### O que se liga a quê
+
+Ao **terminar um treino**, de uma vez só: entra no histórico, atualiza Hoje, marca o dia na semana, atualiza a sequência, recalcula recordes e gráficos e muda a próxima sugestão de carga.
+
+## 5. Perfil e água
+
+### Perfil
+
+Perguntado na primeira abertura, em passos curtos. Tudo pode ser pulado e mudado depois em **Você**. O perfil não cria treino sozinho.
+
+| Pergunta | Opções | Serve para |
+|---|---|---|
+| Objetivo | ganhar massa, perder gordura, ganhar força, saúde | Sugerir a faixa de repetições |
+| Como você se vê | magro, falso magro, acima do peso, não sei | Ajustar textos e o que acompanhar |
+| Peso e altura | kg e cm | Meta de água, IMC, evolução do peso |
+
+O app **pergunta** o tipo de corpo em vez de deduzir: o IMC (peso dividido pela altura ao quadrado) não separa músculo de gordura, então não identifica o falso magro. Cintura e percentual de gordura, nas medidas, ajudam.
+
+### Água
+
+- **Meta do dia:** peso × 35 ml. Com 70 kg, cerca de 2,5 L. Dá para trocar pelo valor que você quiser.
+- **Dia de treino:** somar 500 ml (ajustável).
+- **Registro:** um toque em copo (250 ml) ou garrafa (500 ml), com opção de desfazer. Zera a cada dia.
+- **Na tela Hoje:** um cartão com quanto falta.
+- **Lembretes:** opcionais; a permissão só é pedida quando você ligar.
+
+Os 35 ml por kg são uma regra prática, não uma diretriz oficial: a busca indicou que o parecer europeu (EFSA, 2010) fala em 25 a 35 ml por kg, mas não consegui abrir o documento. Os 500 ml do treino também não têm fonte oficial conferida. O app deve dizer que é uma estimativa e que quem tem problema de rim ou coração segue o médico.
+
+## 6. Back-end
+
+### Recomendação: banco no celular + Firebase
+
+```
+Telas  →  banco no aparelho (Room)  ⇄  sincronização  ⇄  Firebase (Auth + Firestore)
+```
+
+- O celular é a fonte principal; o app nunca espera a internet.
+- A nuvem guarda uma cópia por usuário, e cada um só acessa a sua.
+- Mudou no celular e na nuvem, vale a alteração mais recente de cada registro. Apagar marca como apagado, para a exclusão chegar aos outros aparelhos.
+- No primeiro login, os dados do aparelho são unidos aos da conta, sem sobrescrever.
+- Fotos ficam só no aparelho.
+
+| Opção | A favor | Contra |
+|---|---|---|
+| **Firebase** (recomendo) | Você já usa na Garagem; funciona offline de fábrica; sem servidor para cuidar | Banco não relacional; arquivos e funções de servidor exigem plano pago |
+| Supabase | Banco relacional (Postgres) | Não tem offline próprio, precisa de outra camada (como PowerSync); projeto grátis pausa após uma semana parado |
+| Só no aparelho | Mais simples | Perdeu o celular, perdeu o histórico |
+
+**Limites grátis, conferidos nas páginas oficiais:** Firebase, 50 mil usuários por mês, 1 GiB, 50 mil leituras e 20 mil gravações por dia. Supabase, 500 MB, 50 mil usuários e 2 projetos.
+
+### Dados
+
+| Registro | Guarda |
+|---|---|
+| Exercício | nome, músculo principal e secundários, equipamento, se é seu |
+| Programa | nome, divisão, se está ativo |
+| Treino | programa, letra, nome, ordem, dias da semana |
+| Bloco | treino, ordem, tipo (simples, bi-set, tri-set) |
+| Série planejada | bloco, exercício, tipo, faixa de repetições, descanso, cadência |
+| Sessão | treino de origem, nome na época, início, fim, anotação |
+| Série feita | sessão, exercício, tipo, carga, repetições, esforço, hora |
+| Medida | data, peso, circunferências |
+| Perfil | objetivo, como se vê, altura, meta de água |
+| Água | quantidade, hora |
+
+Todo registro tem identificador próprio, data da última mudança e marca de apagado. Isso corrige um limite da versão atual, que liga o histórico ao exercício pelo nome.
+
+### Se for para a Play Store
+
+Com conta, o Google exige excluir a conta e os dados dentro do app e também por um link na web. Precisa ainda de política de privacidade e chave de assinatura própria.
+
+## 7. Ordem de construção
+
+| Etapa | Entrega |
+|---|---|
+| 1. Base | Banco novo, programas com divisões, editor completo, treino livre |
+| 2. Treino | Tipos de série, bi-set, descanso por exercício com aviso fora do app, resumo |
+| 3. Acompanhamento | Histórico editável, detalhe do exercício, evolução completa, aba Você com o perfil |
+| 4. Conta | Login, sincronização, importar e exportar |
+| 5. Extras | Água, medidas, calculadoras, Health Connect |
+
+**Já existe na 0.1:** começar vazio, montar treinos simples, registrar séries, sugestão de carga, descanso de 90 s com o app aberto, gráfico por exercício, sequência e exportação.
+
+## 8. Decisões (27/12/2026)
+
+| Tema | Decidido |
+|---|---|
+| Publicação | Construir pensando na Play Store, com conta opcional |
+| Dias de treino | Fixos: você escolhe, o app sugere |
+| Lista de exercícios | Fica, como catálogo para escolher |
+| Modelos prontos | Não por enquanto |
+| Personal e aluno | Fica para depois |
+| Imagens | Ilustrações próprias no estilo da Prumo |
+| Conta e backup | Firebase |
+| Perfil | Na primeira abertura, curto e com botão de pular |
+| Falta num dia | O app oferece o treino depois, sem mudar os dias |
+
+## Fontes
+
+- Divisões: [Smart Fit](https://www.smartfit.com.br/news/fitness/treino-abc-o-que-e-e-como-fazer/), [Cia Athletica](https://blog.ciaathletica.com.br/definicao/treinos/divisoes-de-treino/), [Personal por Perto](https://www.personalporperto.com.br/musculacao/divisao-de-treino/)
+- Métodos: [Blog Educação Física](https://blogeducacaofisica.com.br/19-metodos-de-treinamento-de-forca/), [Lund Trainers](https://lundtrainers.com.br/artigos/tecnicas-avancadas/). Pirâmide e cadência são conhecimento geral.
+- Hevy: [rotinas](https://help.hevyapp.com/hc/en-us/articles/33703513582871-Workouts-vs-Routines-in-Hevy-What-They-Mean-and-How-to-Use-Them), [valores anteriores](https://help.hevyapp.com/hc/en-us/articles/36011896355479-How-to-Use-Previous-Workout-Values-to-Improve-Performance-in-Hevy)
+- Strong: [análise de terceiros](https://griptapp.com/compare/strong-app-review)
+- MFIT: [App Store](https://apps.apple.com/br/app/mfit-personal/id1283273690)
+- [Preços do Firebase](https://firebase.google.com/pricing), [offline no Firestore](https://firebase.google.com/docs/firestore/manage-data/enable-offline), [preços do Supabase](https://supabase.com/pricing)
+- Água: [regra dos 35 ml por kg](https://www.calcdragon.com/learn/water-intake-calculator-explained)
+- [Exclusão de conta no Google Play](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en)

@@ -81,20 +81,3 @@ val CATALOGO: List<Exercicio> = with(Musculo.PEITO) {
         ex(Musculo.PANTURRILHA, "Panturrilha em pé", "Panturrilha sentado") +
         ex(Musculo.ABDOMEN, "Abdominal", "Prancha", "Elevação de pernas", salto = 0.0)
 }
-
-private fun treino(id: Long, nome: String, vararg e: String) = Treino(id, nome, e.map { Item(it) })
-
-val MODELOS: Map<String, List<Treino>> = mapOf(
-    "ABC: empurrar, puxar, pernas" to listOf(
-        treino(1, "A · Empurrar", "Supino reto", "Supino inclinado halter", "Desenvolvimento", "Elevação lateral", "Tríceps polia"),
-        treino(2, "B · Puxar", "Puxada frente", "Remada curvada", "Remada baixa", "Rosca direta", "Rosca martelo"),
-        treino(3, "C · Pernas", "Agachamento livre", "Leg press", "Mesa flexora", "Elevação pélvica", "Panturrilha em pé"),
-    ),
-    "Superior e inferior" to listOf(
-        treino(1, "Superior", "Supino reto", "Remada curvada", "Desenvolvimento", "Puxada frente", "Rosca direta", "Tríceps polia"),
-        treino(2, "Inferior", "Agachamento livre", "Stiff", "Leg press", "Mesa flexora", "Panturrilha em pé", "Abdominal"),
-    ),
-    "Full body" to listOf(
-        treino(1, "Corpo todo", "Agachamento livre", "Supino reto", "Remada baixa", "Desenvolvimento", "Stiff", "Abdominal"),
-    ),
-)

@@ -58,7 +58,7 @@ fun Confirmar(pergunta: String, sim: String, aoFechar: () -> Unit, aoConfirmar: 
 )
 
 @Composable
-fun Hoje(e: Estado, comecar: (Treino) -> Unit, usarModelo: (List<Treino>) -> Unit) = Pagina {
+fun Hoje(e: Estado, comecar: (Treino) -> Unit, criarTreino: () -> Unit) = Pagina {
     val hoje = LocalDate.now()
     val dias = e.sessoes.map { it.dia }.toSet()
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
@@ -70,13 +70,8 @@ fun Hoje(e: Estado, comecar: (Treino) -> Unit, usarModelo: (List<Treino>) -> Uni
     val treino = proximo(e.treinos, e.sessoes)
     if (treino == null) {
         Titulo("Treino no prumo.")
-        Texto("Escolha um modelo para começar. Dá para mudar tudo depois.", cor = LocalCores.current.fraca)
-        MODELOS.forEach { (nome, lista) ->
-            Cartao(aoTocar = { usarModelo(lista) }) {
-                Texto(nome, 17, FontWeight.SemiBold)
-                Texto(lista.joinToString { it.nome }, 13, cor = LocalCores.current.fraca)
-            }
-        }
+        Texto("Você ainda não tem treinos. Monte o primeiro do seu jeito.", cor = LocalCores.current.fraca)
+        Botao("Criar meu primeiro treino", aoTocar = criarTreino)
         return@Pagina
     }
     Etiqueta(hoje.format(DateTimeFormatter.ofPattern("EEEE", BR)) + " · próximo treino")

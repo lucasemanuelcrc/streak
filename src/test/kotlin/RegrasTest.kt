@@ -27,13 +27,8 @@ class RegrasTest {
     }
 
     @Test fun proximoTreinoGira() {
-        val t = MODELOS.values.first()
+        val t = (1L..3L).map { Treino(it, "$it", emptyList()) }
         assertEquals(1L, proximo(t, emptyList())!!.id)
         assertEquals(1L, proximo(t, listOf(Sessao(LocalDate.MIN, 3, emptyList())))!!.id)
-    }
-
-    @Test fun modelosUsamExerciciosDoCatalogo() {
-        val nomes = CATALOGO.map { it.nome }.toSet()
-        assertTrue(MODELOS.values.flatten().flatMap { it.itens }.all { it.exercicio in nomes })
     }
 }

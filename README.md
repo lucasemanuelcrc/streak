@@ -4,7 +4,7 @@ Diário de treino de musculação para Android: o que treinar hoje, quanto coloc
 
 ## Recursos da versão 0.1
 
-- Modelos prontos (ABC, superior/inferior, full body) e treinos próprios
+- Começa vazio: você monta os seus treinos
 - Carga e repetições sugeridas por progressão dupla, com o porquê
 - Registro da série em um toque, com o peso descendo pelo fio
 - Descanso de 90 segundos, com vibração
@@ -19,7 +19,6 @@ Os dados ficam no aparelho.
 
 - Aviso de fim de descanso com o app fora da tela
 - Importar o arquivo exportado
-- Fonte Sora (por enquanto usa a do sistema)
 - Imagens dos exercícios
 
 ## Compilar
@@ -33,3 +32,15 @@ gradle testDebugUnitTest assembleDebug
 O APK sai em `~/.streak-build/outputs/apk/debug/`.
 
 O plano e o protótipo das telas estão em [`docs/`](docs/).
+
+## Dados de teste
+
+O app vem vazio. Para encher o app do emulador com três treinos e um mês de histórico (troca o que estiver salvo nele):
+
+```powershell
+node ferramentas/dados-de-teste.js
+```
+
+## Créditos
+
+Fonte [Sora](https://github.com/google/fonts/tree/main/ofl/sora), [licença SIL Open Font License](licencas/Sora-OFL.txt).
