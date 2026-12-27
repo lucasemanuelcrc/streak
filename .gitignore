@@ -1,0 +1,7 @@
+local.properties
+*.apk
+*.keystore
+*.jks
+build/
+.gradle/
+.kotlin/

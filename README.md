@@ -1,0 +1,35 @@
+# Streak
+
+Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet. Parte da [Prumo](https://github.com/lucasemanuelcrc).
+
+## Recursos da versão 0.1
+
+- Modelos prontos (ABC, superior/inferior, full body) e treinos próprios
+- Carga e repetições sugeridas por progressão dupla, com o porquê
+- Registro da série em um toque, com o peso descendo pelo fio
+- Descanso de 90 segundos, com vibração
+- Treino em andamento salvo a cada série
+- Gráfico de carga, recorde e séries por músculo nos últimos 7 dias
+- Semanas seguidas de treino
+- Exportação dos dados em JSON
+
+Os dados ficam no aparelho.
+
+## Ainda não tem
+
+- Aviso de fim de descanso com o app fora da tela
+- Importar o arquivo exportado
+- Fonte Sora (por enquanto usa a do sistema)
+- Imagens dos exercícios
+
+## Compilar
+
+Precisa de JDK 17 ou mais novo, Android SDK 37 e Gradle 9.9.4. Android 9 ou mais novo.
+
+```powershell
+gradle testDebugUnitTest assembleDebug
+```
+
+O APK sai em `~/.streak-build/outputs/apk/debug/`.
+
+O plano e o protótipo das telas estão em [`docs/`](docs/).
