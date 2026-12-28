@@ -174,8 +174,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         }
         // Sem escolha sua, continua de onde a última série parou, mesmo no meio de um bi-set; acabado o exercício, vem o próximo.
         val ultimo = itens.indexOfFirst { it.exercicio == andamento.series.lastOrNull()?.exercicio }
-        val retomar = if (ultimo >= 0) depoisDe(itens, andamento.series, ultimo).first.takeIf { falta(itens[it]) } else null
-        val atual = if (escolhido in itens.indices) escolhido else retomar ?: primeiro.takeIf { it >= 0 } ?: itens.lastIndex
+        val atual = if (escolhido in itens.indices) escolhido else proximoDe(itens, andamento.series, ultimo)?.let(itens::indexOf) ?: itens.lastIndex
         val item = itens[atual]
         val bloco = blocos(itens).first { item in it }
         val exercicio = e.catalogo.find { it.id == item.exercicio }

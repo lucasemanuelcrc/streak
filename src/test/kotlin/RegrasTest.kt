@@ -99,7 +99,11 @@ class RegrasTest {
         assertEquals(1 to 90, faz(1)) // bi-set completo: descansa antes do próximo exercício
         assertEquals(2 to 90, faz(2))
         faz(2)
+        assertEquals("c", proximoDe(itens, feitas, 2)?.exercicio)
         assertEquals(2 to 0, faz(2)) // acabou o treino
+        assertEquals(null, proximoDe(itens, feitas, 2))
+        assertEquals("b", proximoDe(itens, feitas.take(1), 0)?.exercicio)
+        assertEquals("a", proximoDe(itens, emptyList(), -1)?.exercicio)
         assertEquals(0 to PAUSA_S, depoisDe(listOf(Item("a", listOf(Tipo.NORMAL, Tipo.PAUSA))), listOf(Serie("a", 10.0, 10)), 0))
     }
 

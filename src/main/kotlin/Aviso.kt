@@ -20,15 +20,32 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 private const val CANAL = "descanso"
+private const val CANAL_CONTAGEM = "descanso-contagem"
 
-/** Avisa o fim do descanso quando o app não está na tela. */
+/** Mostra o descanso e avisa quando ele acaba, enquanto o app não está na tela. */
 object Aviso {
     var appVisivel = false
 
     private fun alarmes(c: Context) = c.getSystemService(AlarmManager::class.java)
     fun notificacoes(c: Context): NotificationManager = c.getSystemService(NotificationManager::class.java)
     fun naHoraExata(c: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes(c).canScheduleExactAlarms()
-    fun limpar(c: Context) = notificacoes(c).cancel(1)
+    fun limpar(c: Context) = notificacoes(c).run { cancel(1); cancel(2) }
+    fun abrir(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_IMMUTABLE)
+
+    /** A contagem até [ate] numa notificação sem som, que também aparece na tela bloqueada. Quem conta é o Android. */
+    fun contar(c: Context, ate: Long, proximo: String) {
+        val falta = ate - System.currentTimeMillis()
+        if (falta <= 0) return
+        val n = notificacoes(c)
+        // Importância normal, mas muda: as de importância baixa o Android pode esconder na tela bloqueada.
+        n.createNotificationChannel(NotificationChannel(CANAL_CONTAGEM, "Contagem do descanso", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) })
+        val b = Notification.Builder(c, CANAL_CONTAGEM).setSmallIcon(R.drawable.peso).setContentTitle("Descanso").setContentText(proximo)
+            .setUsesChronometer(true).setChronometerCountDown(true).setWhen(ate).setShowWhen(true).setTimeoutAfter(falta)
+            .setOngoing(true).setCategory(Notification.CATEGORY_STOPWATCH).setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(abrir(c))
+        // Do Android 16 em diante, pede lugar de destaque: em cima na tela bloqueada e no alto da tela.
+        b.extras.putBoolean("android.requestPromotedOngoing", true)
+        n.notify(2, b.build())
+    }
 
     /** Agenda para [ate], no lugar do que estava agendado; 0 só cancela. */
     fun agendar(c: Context, ate: Long) {
@@ -44,13 +61,13 @@ object Aviso {
 class FimDoDescanso : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         if (Aviso.appVisivel) return
+        Aviso.limpar(c)
         val n = Aviso.notificacoes(c)
         n.createNotificationChannel(NotificationChannel(CANAL, "Fim do descanso", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
-        val abrir = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_IMMUTABLE)
         n.notify(
             1,
             Notification.Builder(c, CANAL).setSmallIcon(R.drawable.peso).setContentTitle("Descanso acabou").setContentText("Hora da próxima série.")
-                .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(abrir).setAutoCancel(true).build(),
+                .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(Aviso.abrir(c)).setAutoCancel(true).build(),
         )
     }
 }

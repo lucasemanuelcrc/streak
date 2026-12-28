@@ -145,6 +145,12 @@ fun depoisDe(itens: List<Item>, series: List<Serie>, i: Int): Pair<Int, Int> {
     return proximo to if (voltas(proximo) < voltas(i)) 0 else itens[i].descanso
 }
 
+/** O exercício que vem depois da última série, feita no item [i]; nulo se está tudo feito. */
+fun proximoDe(itens: List<Item>, series: List<Serie>, i: Int): Item? {
+    fun falta(x: Item) = series.count { it.exercicio == x.exercicio } < x.tipos.size
+    return itens.getOrNull(i)?.let { itens[depoisDe(itens, series, i).first] }?.takeIf(::falta) ?: itens.firstOrNull(::falta)
+}
+
 /** Sem contar o aquecimento. */
 fun volume(series: List<Serie>) = series.filter { it.tipo != Tipo.AQUECIMENTO }.sumOf { it.kg * it.reps }
 

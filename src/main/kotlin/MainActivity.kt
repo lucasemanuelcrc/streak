@@ -78,10 +78,12 @@ private fun Barra(aba: Int, trocar: (Int) -> Unit) = BoxWithConstraints(Modifier
 }
 
 class MainActivity : ComponentActivity() {
+    private var estado by mutableStateOf(Estado())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val cofre = Cofre(this)
-        var estado by mutableStateOf(cofre.ler())
+        estado = cofre.ler()
         fun mudar(novo: Estado) {
             cofre.gravar(estado, novo)
             val ate = novo.andamento?.descansoAte ?: 0
@@ -250,6 +252,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         Aviso.appVisivel = false
+        estado.andamento?.let { a ->
+            val ultimo = a.itens.indexOfFirst { it.exercicio == a.series.lastOrNull()?.exercicio }
+            val proximo = proximoDe(a.itens, a.series, ultimo)?.let { "Depois: ${estado.nomeDe(it.exercicio)}" } ?: "Depois, é só terminar o treino"
+            Aviso.contar(this, a.descansoAte, proximo)
+        }
     }
 
     private fun exportar(e: Estado) {
