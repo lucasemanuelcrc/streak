@@ -7,8 +7,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -27,7 +25,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -316,23 +313,16 @@ private fun CorrigirSerie(serie: Serie, fechar: () -> Unit, pronto: (Serie?) -> 
     var tipo by rememberSaveable { mutableStateOf(serie.tipo) }
     val kg = carga.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..1000.0 }
     val reps = repeticoes.toIntOrNull()?.takeIf { it in 1..1000 }
-    AlertDialog(
-        onDismissRequest = fechar,
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Campo(carga, "Carga (kg)", KeyboardType.Decimal) { carga = it }
-                Campo(repeticoes, "Repetições", KeyboardType.Number) { repeticoes = it }
-                Fileira { Tipo.entries.forEach { Pilula(it.nome, marcada = it == tipo) { tipo = it } } }
-            }
-        },
-        confirmButton = {
-            val ok = kg != null && reps != null
-            TextButton({ if (kg != null && reps != null) { fechar(); pronto(serie.copy(kg = kg, reps = reps, tipo = tipo)) } }, enabled = ok) {
-                Texto("OK", cor = if (ok) LocalCores.current.verde else LocalCores.current.fraca)
-            }
-        },
-        dismissButton = { TextButton({ fechar(); pronto(null) }) { Texto("Apagar série", cor = LocalCores.current.fraca) } },
-    )
+    Folha(fechar) { _ ->
+        Numero("Carga (kg)", carga, 2.5, serie.kg, 0.0..1000.0, { carga = it })
+        Spacer(Modifier.height(20.dp))
+        Numero("Repetições", repeticoes, 1.0, serie.reps.toDouble(), 1.0..1000.0, { repeticoes = it })
+        Spacer(Modifier.height(20.dp))
+        Fileira { Tipo.entries.forEach { Pilula(it.nome, marcada = it == tipo) { tipo = it } } }
+        Spacer(Modifier.height(20.dp))
+        Botao("Salvar", ativo = kg != null && reps != null) { if (kg != null && reps != null) { fechar(); pronto(serie.copy(kg = kg, reps = reps, tipo = tipo)) } }
+        Toque("Apagar série") { fechar(); pronto(null) }
+    }
 }
 
 @Composable

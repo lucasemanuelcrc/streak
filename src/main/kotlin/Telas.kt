@@ -1,5 +1,12 @@
 package app.streak
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.rotate
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -18,9 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -83,6 +87,42 @@ fun Confirmar(titulo: String, sim: String, aoFechar: () -> Unit, detalhe: String
         Texto(detalhe, 14, cor = c.fraca, modifier = Modifier.padding(top = 10.dp, bottom = 24.dp), centro = true)
         Botao(sim) { escolher(aoConfirmar) }
         Toque("Cancelar") { escolher {} }
+    }
+}
+
+/** Um número grande sobre a linha verde, com menos e mais dos lados. Vazio, o primeiro toque começa em [inicio]. */
+@Composable
+fun Numero(
+    nome: String, texto: String, passo: Double, inicio: Double, faixa: ClosedFloatingPointRange<Double>,
+    mudar: (String) -> Unit, focar: Boolean = false, pronto: () -> Unit = {},
+) {
+    val c = LocalCores.current
+    val foco = remember { FocusRequester() }
+    // Espera a folha chegar antes de abrir o teclado.
+    if (focar) LaunchedEffect(Unit) { delay(300); runCatching { foco.requestFocus() } }
+    var campo by remember { mutableStateOf(TextFieldValue(texto, TextRange(texto.length))) }
+    if (campo.text != texto) campo = TextFieldValue(texto, TextRange(texto.length))
+    fun andar(quanto: Double) {
+        val atual = texto.replace(',', '.').toDoubleOrNull()
+        mudar(num((if (atual == null) inicio else atual + quanto).coerceIn(faixa)))
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Texto(nome, 14, cor = c.fraca)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Redondo("−", "Diminuir $nome") { andar(-passo) }
+            BasicTextField(
+                campo, { if (it.text.length <= 6) { campo = it; if (it.text != texto) mudar(it.text) } },
+                Modifier.weight(1f).focusRequester(foco).semantics { contentDescription = nome },
+                textStyle = TextStyle(color = c.tinta, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = SORA, textAlign = TextAlign.Center),
+                singleLine = true, cursorBrush = SolidColor(LASER),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { pronto() }),
+                // Vazio, um traço apagado diz que ali vai um número.
+                decorationBox = { escrito -> Box(contentAlignment = Alignment.Center) { if (texto.isEmpty()) Texto("–", 44, cor = c.borda); escrito() } },
+            )
+            Redondo("+", "Aumentar $nome") { andar(passo) }
+        }
+        Box(Modifier.padding(top = 6.dp).width(140.dp).height(2.dp).background(LASER))
     }
 }
 
@@ -323,20 +363,13 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
                 if (v != null && v in 0.0..1000.0) if (campo == "kg") kg = v else reps = v.toInt().coerceAtLeast(1)
                 digitando = null
             }
-            AlertDialog(
-                onDismissRequest = { digitando = null },
-                text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                    val foco = remember { FocusRequester() }
-                    OutlinedTextField(
-                        texto, { texto = it }, Modifier.focusRequester(foco),
-                        label = { Texto(if (campo == "kg") "Carga (kg)" else "Repetições", 13, cor = LocalCores.current.fraca) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { pronto() }, singleLine = true,
-                    )
-                    LaunchedEffect(Unit) { foco.requestFocus() }
-                    if (campo == "kg" && barra > 0) Anilhas(texto.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..1000.0 } ?: kg, barra) { salvar(e.comBarra(item.exercicio, it)) }
-                } },
-                confirmButton = { TextButton(::pronto) { Texto("OK", cor = LocalCores.current.verde) } },
-            )
+            Folha({ digitando = null }) { _ ->
+                if (campo == "kg") Numero("Carga (kg)", texto, 2.5, kg, 0.0..1000.0, { texto = it }, focar = true, pronto = ::pronto)
+                else Numero("Repetições", texto, 1.0, reps.toDouble(), 1.0..1000.0, { texto = it }, focar = true, pronto = ::pronto)
+                if (campo == "kg" && barra > 0) Anilhas(texto.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..1000.0 } ?: kg, barra) { salvar(e.comBarra(item.exercicio, it)) }
+                Spacer(Modifier.height(24.dp))
+                Botao("Pronto", aoTocar = ::pronto)
+            }
         }
     }
 }

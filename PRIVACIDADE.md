@@ -6,7 +6,7 @@ O Streak é um diário de treino para Android, parte da [Prumo](https://github.c
 
 ## O que o app guarda
 
-Só o que você informa ou registra: treinos, exercícios e anotações; peso, altura e medidas do corpo; objetivo e como você se vê; água, creatina e whey; e, se quiser, nome, data de nascimento e foto. Nada disso é obrigatório.
+Só o que você informa ou registra: treinos, exercícios e anotações; peso, altura e medidas do corpo; objetivo (e, se você respondeu numa versão antiga, como se via); água, creatina e whey; e, se quiser, nome, data de nascimento e foto. Nada disso é obrigatório.
 
 ## Onde fica
 

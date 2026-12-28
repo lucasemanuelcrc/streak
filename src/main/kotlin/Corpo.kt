@@ -1,15 +1,11 @@
 package app.streak
 
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
@@ -48,24 +44,17 @@ fun TelaCorpo(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaCh
         var texto by rememberSaveable(dia, parte) { mutableStateOf("") }
         val valor = texto.replace(',', '.').toDoubleOrNull()?.takeIf { it in parte.faixa }
         val fechar = { anotando = null }
-        AlertDialog(
-            onDismissRequest = fechar,
-            text = {
-                val foco = remember { FocusRequester() }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Texto(if (dia == LocalDate.now()) "Hoje" else data(dia), 22, FontWeight.SemiBold)
-                    Campo(texto, "${parte.nome} (${parte.unidade})", KeyboardType.Decimal, modifier = Modifier.focusRequester(foco)) { texto = it }
-                    LaunchedEffect(Unit) { foco.requestFocus() }
-                    if (texto.isEmpty()) (desse ?: feitas.lastOrNull())?.let { Texto((if (it == desse) "Anotado: " else "Da última vez: ") + "${num(it.valor)} ${parte.unidade}", 13, cor = c.fraca) }
-                    else if (valor == null) Texto("Use um valor entre ${num(parte.faixa.start)} e ${num(parte.faixa.endInclusive)} ${parte.unidade}.", 13)
-                }
-            },
-            confirmButton = {
-                TextButton({ if (valor != null) { fechar(); mudar(e.comMedida(Medida(parte, dia, valor))) } }, enabled = valor != null) { Texto("Salvar", cor = if (valor != null) c.verde else c.fraca) }
-            },
-            dismissButton = {
-                if (desse != null) TextButton({ fechar(); mudar(e.semMedida(desse)) }) { Texto("Apagar", cor = c.fraca) }
-            },
-        )
+        Folha(fechar) { escolher ->
+            val antes = desse ?: feitas.lastOrNull()
+            val salvar = { if (valor != null) escolher { mudar(e.comMedida(Medida(parte, dia, valor))) } }
+            Texto(if (dia == LocalDate.now()) "Hoje" else data(dia), 22, FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp), centro = true)
+            Numero("${parte.nome} (${parte.unidade})", texto, 0.5, antes?.valor ?: if (parte == Parte.PESO) 70.0 else 80.0, parte.faixa, { texto = it }, focar = true, pronto = salvar)
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (texto.isEmpty()) antes?.let { Texto((if (it == desse) "Anotado: " else "Da última vez: ") + "${num(it.valor)} ${parte.unidade}", 13, cor = c.fraca) }
+                else if (valor == null) Texto("Use um valor entre ${num(parte.faixa.start)} e ${num(parte.faixa.endInclusive)} ${parte.unidade}.", 13, centro = true)
+            }
+            Botao("Salvar", ativo = valor != null, aoTocar = salvar)
+            if (desse != null) Toque("Apagar") { escolher { mudar(e.semMedida(desse)) } }
+        }
     }
 }

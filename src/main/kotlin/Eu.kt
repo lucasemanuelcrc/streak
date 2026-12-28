@@ -319,42 +319,14 @@ private fun RodasDeData(data: LocalDate, mudar: (LocalDate) -> Unit) {
 
 private fun anos(nascimento: LocalDate) = idade(nascimento, LocalDate.now()).let { if (it == 1) "1 ano" else "$it anos" }
 
-/** As três perguntas da entrada: [passo] 1 é a foto, 2 o nome, 3 o nascimento. Tudo opcional. */
+/** A primeira pergunta da entrada. O nome da conta Google já vem, só na primeira vez: quem apagar fica sem. */
 @Composable
-fun QuemEVoce(passo: Int, p: Perfil, mudar: (Perfil) -> Unit, seguir: () -> Unit) {
-    val c = LocalCores.current
-    var falhou by remember { mutableStateOf(false) }
-    val fotos = fotografo(p.foto, { mudar(p.copy(foto = it)) }) { falhou = it }
-    @Composable
-    fun pergunta(texto: String) = Texto(texto, 34, FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), centro = true)
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        when (passo) {
-            1 -> {
-                Pendurada(p.foto, 56.dp, 180.dp)
-                Spacer(Modifier.height(16.dp))
-                pergunta("Sua foto")
-                Texto("Pendurada no prumo", 16, cor = c.fraca)
-                Toque(if (p.foto == null) "Escolher foto" else "Trocar foto", aoTocar = fotos.escolher)
-                fotos.ajustar?.let { Toque("Ajustar", aoTocar = it) }
-                if (falhou) Texto("Não consegui abrir essa imagem.", 13)
-            }
-            2 -> {
-                // O nome da conta Google já vem, só na primeira vez: quem apagar fica sem.
-                var texto by rememberSaveable { mutableStateOf(p.nome ?: Nuvem.conta?.displayName?.trim()?.substringBefore(' ')?.take(30).orEmpty()) }
-                LaunchedEffect(Unit) { if (p.nome == null && texto.isNotBlank()) mudar(p.copy(nome = texto.trim())) }
-                pergunta("Como quer ser chamado?")
-                Spacer(Modifier.height(56.dp))
-                EscreverNome(texto, { texto = it; mudar(p.copy(nome = it.trim().ifEmpty { null })) }, seguir)
-            }
-            else -> {
-                pergunta("Quando você nasceu?")
-                Spacer(Modifier.height(40.dp))
-                RodasDeData(p.nascimento ?: LocalDate.of(2000, 1, 1)) { mudar(p.copy(nascimento = it)) }
-                Spacer(Modifier.height(24.dp))
-                Texto(p.nascimento?.let(::anos) ?: "Role para escolher", 16, cor = c.verde)
-            }
-        }
-    }
+fun PerguntaNome(p: Perfil, mudar: (Perfil) -> Unit, seguir: () -> Unit) = Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    var texto by rememberSaveable { mutableStateOf(p.nome ?: Nuvem.conta?.displayName?.trim()?.substringBefore(' ')?.take(30).orEmpty()) }
+    LaunchedEffect(Unit) { if (p.nome == null && texto.isNotBlank()) mudar(p.copy(nome = texto.trim())) }
+    Texto("Como quer ser chamado?", 34, FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), centro = true)
+    Spacer(Modifier.height(56.dp))
+    EscreverNome(texto, { texto = it; mudar(p.copy(nome = it.trim().ifEmpty { null })) }, seguir)
 }
 
 /** Quem é você, com a foto no fio, e os três caminhos: o seu perfil, o app e os seus dados. */
@@ -410,7 +382,6 @@ fun MeuPerfil(p: Perfil, mudar: (Perfil) -> Unit, voltar: () -> Unit) = Pagina {
     Etiqueta("treino")
     Column {
         Linha("Objetivo", p.objetivo?.nome.orEmpty()) { editando = "objetivo" }
-        Linha("Corpo", p.corpo?.nome.orEmpty()) { editando = "corpo" }
         Linha("Peso e altura", listOfNotNull(p.peso?.let { "${num(it)} kg" }, p.altura?.let { "$it cm" }).joinToString(" · ")) { editando = "medidas" }
     }
 

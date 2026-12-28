@@ -68,7 +68,7 @@ fun ColumnScope.AbaAgua(e: Estado, hoje: LocalDate, mudar: (Estado) -> Unit, alt
         Texto(
             when {
                 propria -> "Você aumentou a meta. O mínimo de hoje é ${litros(estimativa)}, a estimativa."
-                e.perfil?.peso == null -> "Diga o seu peso em Configurações para a conta ser a sua. No dia de treino entram mais 500 ml."
+                e.perfil?.peso == null -> "Diga o seu peso em Meu perfil para a conta ser a sua. No dia de treino entram mais 500 ml."
                 else -> "É uma estimativa: 35 ml para cada kg do seu peso, e mais 500 ml no dia de treino. Dá para aumentar, não diminuir."
             } + " Se você tem problema de rim ou de coração, siga o seu médico.",
             13, cor = c.fraca, modifier = Modifier.padding(vertical = 14.dp),

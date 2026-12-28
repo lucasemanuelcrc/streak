@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -19,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 // Tocar de novo na opção marcada desmarca: tudo no perfil é opcional.
@@ -27,11 +24,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 private fun EscolherObjetivo(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Objetivo.entries.forEach { Opcao(it.nome, it == p.objetivo) { mudar(p.copy(objetivo = if (it == p.objetivo) null else it)) } }
-}
-
-@Composable
-private fun EscolherCorpo(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Corpo.entries.forEach { Opcao(it.nome, it == p.corpo) { mudar(p.copy(corpo = if (it == p.corpo) null else it)) } }
 }
 
 // Sem escolha, o app é claro.
@@ -46,15 +38,16 @@ private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrange
     var altura by rememberSaveable { mutableStateOf(p.altura?.toString().orEmpty()) }
     val kg = peso.replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..400.0 }
     val cm = altura.toIntOrNull()?.takeIf { it in 100..250 }
-    Campo(peso, "Peso (kg)", KeyboardType.Decimal) { novo ->
+    Numero("Peso (kg)", peso, 0.5, 70.0, 20.0..400.0, { novo ->
         peso = novo
         mudar(p.copy(peso = novo.replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..400.0 }))
-    }
+    })
     if (peso.isNotEmpty() && kg == null) Texto("Use um peso entre 20 e 400 kg.", 13)
-    Campo(altura, "Altura (cm)", KeyboardType.Number) { novo ->
+    Spacer(Modifier.height(12.dp))
+    Numero("Altura (cm)", altura, 1.0, 170.0, 100.0..250.0, { novo ->
         altura = novo
         mudar(p.copy(altura = novo.toIntOrNull()?.takeIf { it in 100..250 }))
-    }
+    })
     if (altura.isNotEmpty() && cm == null) Texto("Use a altura em centímetros, como 175.", 13)
 }
 
@@ -97,7 +90,7 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, conta: @Composable () -> U
     }
 }
 
-/** Objetivo, corpo e medidas, abertos por cima de Meu perfil. */
+/** Objetivo e medidas, abertos por cima de Meu perfil. */
 @Composable
 fun FolhaDoTreino(aberta: String, p: Perfil, mudar: (Perfil) -> Unit, fechar: () -> Unit) {
     val c = LocalCores.current
@@ -112,26 +105,17 @@ fun FolhaDoTreino(aberta: String, p: Perfil, mudar: (Perfil) -> Unit, fechar: ()
             val (min, max) = p.objetivo?.let { it.min to it.max } ?: (8 to 12)
             nota("Um exercício novo começa com $min a $max repetições.")
         }
-        "corpo" -> Folha(fechar) {
-            titulo("Como você se vê?")
-            EscolherCorpo(p, mudar)
-            p.corpo?.let { nota(it.dica) }
+        "medidas" -> Folha(fechar) { escolher ->
+            titulo("Seu peso e altura")
+            Medidas(p, mudar)
+            if (p.peso != null && p.altura != null) nota("IMC ${"%.1f".format(BR, imc(p.peso, p.altura))}. Ele não separa músculo de gordura.")
+            Spacer(Modifier.height(20.dp))
+            Botao("Pronto") { escolher {} }
         }
-        // Diálogo, e não folha: ele se ajeita sozinho com o teclado aberto.
-        "medidas" -> AlertDialog(
-            onDismissRequest = fechar,
-            text = {
-                Column {
-                    Medidas(p, mudar)
-                    if (p.peso != null && p.altura != null) nota("IMC ${"%.1f".format(BR, imc(p.peso, p.altura))}. Ele não separa músculo de gordura.")
-                }
-            },
-            confirmButton = { TextButton(fechar) { Texto("Pronto", cor = c.verde) } },
-        )
     }
 }
 
-private const val PERGUNTAS = 7
+private const val PERGUNTAS = 4
 
 /** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. [entrar] recebe o que fazer se a conta não tem cópia. */
 @Composable
@@ -153,11 +137,11 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, entrar: (semCopia: () -> Unit
                     }
                 }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 92.dp, bottom = 20.dp), Arrangement.spacedBy(32.dp)) {
-                // Foto, nome e nascimento têm o próprio desenho.
-                if (n <= 3) QuemEVoce(n, p, mudar) { if (passo == 2) passo = 3 }
+                // O nome tem o próprio desenho.
+                if (n == 1) PerguntaNome(p, mudar) { if (passo == 1) passo = 2 }
                 else {
-                    Texto(when (n) { 4 -> "Qual é o seu objetivo?"; 5 -> "Como você se vê?"; 6 -> "Seu peso e altura"; else -> "Qual modo de cor?" }, 38, FontWeight.SemiBold)
-                    when (n) { 4 -> EscolherObjetivo(p, mudar); 5 -> EscolherCorpo(p, mudar); 6 -> Medidas(p, mudar); else -> EscolherTema(p, mudar) }
+                    Texto(when (n) { 2 -> "Qual é o seu objetivo?"; 3 -> "Seu peso e altura"; else -> "Qual modo de cor?" }, 38, FontWeight.SemiBold)
+                    when (n) { 2 -> EscolherObjetivo(p, mudar); 3 -> Medidas(p, mudar); else -> EscolherTema(p, mudar) }
                 }
             }
         }
