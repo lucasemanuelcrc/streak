@@ -2,6 +2,7 @@ package app.streak
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.LocalDate
 
@@ -167,6 +168,41 @@ class RegrasTest {
         assertEquals(Item("x"), Estado(perfil = Perfil()).novoItem("x"))
         assertEquals("", Estado().comNota("x", "banco 3").comNota("x", " ").notaDe("x"))
         assertEquals(22.9, imc(70.0, 175), 0.05)
+    }
+
+    @Test fun copiaVaiEVoltaSemPerderNada() {
+        val dia = LocalDate.of(2026, 12, 28)
+        val cheio = Estado(
+            programas = listOf(Programa(1, "p", Divisao.ABC, dia, ativo = true, pulados = listOf(dia))),
+            treinos = listOf(Treino(2, 1, "A", 0, 5, juntar(listOf(Item("Supino reto", listOf(Tipo.AQUECIMENTO, Tipo.NORMAL, Tipo.DROP), 6, 10, 60), Item("u1")), 0))),
+            sessoes = listOf(Sessao(3, dia, 2, "A", 10, 20, listOf(Serie("Supino reto", 52.5, 8, Tipo.FALHA))), Sessao(4, dia, null, "Treino livre", 30, 40, listOf(Serie("u1", 0.0, 12)))),
+            proprios = listOf(Exercicio("Meu", Musculo.COSTAS, 5.0, Equipamento.POLIA, "u1")),
+            perfil = Perfil(Objetivo.FORCA, Corpo.MAGRO, 70.5, 175, 60, 3000),
+            notas = listOf(Nota("u1", "banco 3", 1.0)),
+            agua = listOf(Agua(dia, listOf(250, 500), 2500)),
+        )
+        assertEquals(cheio, estadoDe(cheio.paraJson()))
+        assertEquals(cheio, Estado().trazer(cheio))
+        assertEquals(cheio, cheio.trazer(cheio))
+        assertEquals(Estado(perfil = Perfil()), estadoDe(Estado(perfil = Perfil()).paraJson()))
+        // o que está aqui ganha do que vem no arquivo, e só um programa fica em uso
+        val aqui = Estado(listOf(Programa(9, "novo", Divisao.AB, dia, ativo = true)), perfil = Perfil(peso = 80.0), agua = listOf(Agua(dia, listOf(250), 2800)))
+        val junto = aqui.trazer(cheio)
+        assertEquals(listOf(9L to true, 1L to false), junto.programas.map { it.id to it.ativo })
+        assertEquals(80.0 to 250, junto.perfil?.peso to junto.aguaDe(dia))
+        assertEquals(2, junto.sessoes.size)
+        // arquivo da 0.6, sem o id do treino feito: trazer duas vezes não repete
+        val antigo = org.json.JSONObject(cheio.paraJson()).apply { put("versao", 6); getJSONArray("sessoes").let { l -> repeat(l.length()) { l.getJSONObject(it).remove("id") } } }.toString()
+        assertEquals(2, cheio.trazer(estadoDe(antigo)).sessoes.size)
+        listOf("", "{}", "[]", "oi", """{"versao":99}""").forEach { assertThrows(Exception::class.java) { estadoDe(it) } }
+    }
+
+    @Test fun cargaSobeNoPassoDoExercicio() {
+        val e = Estado(notas = listOf(Nota("Supino reto", "")))
+        assertEquals(2.5, e.catalogo.first { it.id == "Supino reto" }.salto, 0.0)
+        val mudado = e.comSalto("Supino reto", 5.0).comNota("Supino reto", "banco 3").comNota("Supino reto", "")
+        assertEquals(5.0, mudado.catalogo.first { it.id == "Supino reto" }.salto, 0.0)
+        assertEquals(22.0 to 8, preparar(Item("a"), Tipo.DROP, listOf(Serie("a", 28.0, 8)), Sugestao(28.0, 8, ""), 2.0))
     }
 
     @Test fun aguaDoDia() {

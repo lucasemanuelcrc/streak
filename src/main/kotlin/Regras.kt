@@ -208,9 +208,12 @@ fun metaDeAgua(p: Perfil?, treina: Boolean): Int =
 
 fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
 
+/** De quanto em quanto a carga pode subir num exercício. */
+val SALTOS = listOf(0.5, 1.0, 2.0, 2.5, 5.0, 10.0)
+
 /** Carga e repetições para começar a próxima série, conforme o tipo dela e as já feitas do exercício. */
-fun preparar(item: Item, tipo: Tipo, feitas: List<Serie>, sugestao: Sugestao): Pair<Double, Int> {
-    fun redondo(kg: Double) = Math.round(kg / 2.5) * 2.5
+fun preparar(item: Item, tipo: Tipo, feitas: List<Serie>, sugestao: Sugestao, salto: Double = 2.5): Pair<Double, Int> {
+    fun redondo(kg: Double) = Math.round(kg / salto) * salto
     val igual = feitas.lastOrNull { if (tipo.principal) it.tipo.principal else it.tipo == tipo }
     return when (tipo) {
         Tipo.AQUECIMENTO -> (igual?.kg ?: redondo(sugestao.kg / 2)) to (igual?.reps ?: item.max)
@@ -221,6 +224,8 @@ fun preparar(item: Item, tipo: Tipo, feitas: List<Serie>, sugestao: Sugestao): P
 }
 
 data class Sugestao(val kg: Double, val reps: Int, val porque: String)
+
+fun quantos(n: Int, um: String, varios: String) = "$n " + if (n == 1) um else varios
 
 fun num(v: Double): String = if (v % 1 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')
 
@@ -314,7 +319,7 @@ fun seriesPorMusculo(sessoes: List<Sessao>, catalogo: List<Exercicio>, hoje: Loc
 }
 
 private fun ex(m: Musculo, e: Equipamento, vararg nomes: String) =
-    nomes.map { Exercicio(it, m, if (e == Equipamento.CORPO) 0.0 else 2.5, e) }
+    nomes.map { Exercicio(it, m, when (e) { Equipamento.CORPO -> 0.0; Equipamento.HALTER -> 2.0; else -> 2.5 }, e) }
 
 /** O id de um exercício do catálogo é o nome com que ele nasceu: se o nome mudar, o id fica. */
 val CATALOGO: List<Exercicio> = run {

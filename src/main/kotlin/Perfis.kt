@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,7 +53,7 @@ private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrange
 }
 
 @Composable
-fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, voltar: () -> Unit) = Pagina {
+fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, trazer: () -> Unit, voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
     var aberta by rememberSaveable { mutableStateOf("") }
     Cabecalho("Configurações", voltar)
@@ -69,7 +70,13 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, volt
     Linha("Descanso padrão", tempo(p.descanso)) { aberta = "descanso" }
     Spacer(Modifier.height(16.dp))
     Etiqueta("dados")
-    Linha("Exportar meus dados", aoTocar = exportar)
+    Column {
+        Linha("Salvar uma cópia", aoTocar = exportar)
+        Linha("Trazer de uma cópia", aoTocar = trazer)
+    }
+    val context = LocalContext.current
+    val versao = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+    Texto("Streak $versao. O app ajuda a registrar e não substitui um profissional de educação física.", 13, cor = c.fraca, modifier = Modifier.padding(top = 16.dp))
 
     val fechar = { aberta = "" }
     @Composable
@@ -112,7 +119,7 @@ private const val PERGUNTAS = 3
 
 /** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. */
 @Composable
-fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, terminar: () -> Unit) = Column(Modifier.fillMaxSize()) {
+fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, trazer: () -> Unit, terminar: () -> Unit) = Column(Modifier.fillMaxSize()) {
     val c = LocalCores.current
     var passo by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(passo > 0) { passo-- }
@@ -140,7 +147,8 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, terminar: () -> Unit) = Colum
             Toque("Pular", Modifier.width(72.dp), terminar)
         }
     }
-    Botao(when (passo) { 0 -> "Começar"; PERGUNTAS -> "Pronto"; else -> "Continuar" }, Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+    Botao(when (passo) { 0 -> "Começar"; PERGUNTAS -> "Pronto"; else -> "Continuar" }, Modifier.padding(horizontal = 24.dp).padding(bottom = if (passo == 0) 0.dp else 24.dp)) {
         if (passo < PERGUNTAS) passo++ else terminar()
     }
+    if (passo == 0) Toque("Já tenho uma cópia", Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), trazer)
 }

@@ -181,7 +181,8 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         val feitasAqui = andamento.series.filter { it.exercicio == item.exercicio }
         val sugestao = remember(e.sessoes, item, exercicio) { sugerir(item, exercicio?.salto ?: 2.5, ultimaVez(e.sessoes, item.exercicio)) }
         val tipo = item.tipos.getOrElse(feitasAqui.size) { Tipo.NORMAL }
-        val inicial = preparar(item, tipo, feitasAqui, sugestao)
+        val salto = exercicio?.salto?.takeIf { it > 0 } ?: 2.5
+        val inicial = preparar(item, tipo, feitasAqui, sugestao, salto)
         var kg by rememberSaveable(item.exercicio, feitasAqui.size, tipo) { mutableStateOf(inicial.first) }
         var reps by rememberSaveable(item.exercicio, feitasAqui.size, tipo) { mutableIntStateOf(inicial.second) }
         var trocandoTipo by remember { mutableStateOf(false) }
@@ -215,7 +216,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
                 }
             }
             if (!tudoFeito) Column(Modifier.padding(top = altura * 0.02f), Arrangement.spacedBy(altura * 0.045f)) {
-                Ajuste("carga", kg, if (exercicio?.salto == 0.0) "kg extra" else "kg", altura < 680.dp, { kg = (kg - 2.5).coerceAtLeast(0.0) }, { kg += 2.5 }) { digitando = "kg" }
+                Ajuste("carga", kg, if (exercicio?.salto == 0.0) "kg extra" else "kg", altura < 680.dp, { kg = (kg - salto).coerceAtLeast(0.0) }, { kg += salto }) { digitando = "kg" }
                 Ajuste("repetições", reps.toDouble(), "reps", altura < 680.dp, { reps = (reps - 1).coerceAtLeast(1) }, { reps++ }) { digitando = "reps" }
             }
             // Sobra igual em cima e embaixo dos números.
@@ -227,7 +228,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
             val aviso = avisoFaltando()
             Box(Modifier.fillMaxWidth().heightIn(min = if (aviso == null) 88.dp else 140.dp).padding(bottom = 12.dp), Alignment.Center) {
                 val inteiro = if (ultimo >= 0) depoisDe(itens, andamento.series, ultimo).second else 0
-                Descanso(andamento.descansoAte, inteiro, aviso, { mudar(andamento.copy(descansoAte = 0)) }) {
+                Descanso(andamento.descansoAte, inteiro, aviso, { somar -> mudar(andamento.copy(descansoAte = if (somar == 0) 0 else andamento.descansoAte + somar * 1000)) }) {
                     if (!tudoFeito) Texto(if (tipo == Tipo.NORMAL) sugestao.porque else tipo.dica, cor = c.fraca, centro = true)
                 }
             }
@@ -297,10 +298,10 @@ const val DESCANSO_MAX = 600
 
 /**
  * O relógio fica só aqui, para a contagem não refazer a tela inteira do treino. Sem descanso correndo, mostra o [resto].
- * A linha começa cheia nos segundos de [inteiro] e encurta até sumir.
+ * A linha começa cheia nos segundos de [inteiro] e encurta até sumir. [mudar] recebe os segundos a somar, ou 0 para pular.
  */
 @Composable
-private fun Descanso(ate: Long, inteiro: Int, aviso: Pair<String, () -> Unit>?, pular: () -> Unit, resto: @Composable () -> Unit) {
+private fun Descanso(ate: Long, inteiro: Int, aviso: Pair<String, () -> Unit>?, mudar: (Int) -> Unit, resto: @Composable () -> Unit) {
     fun falta() = ((ate - System.currentTimeMillis() + 999) / 1000).coerceIn(0, DESCANSO_MAX.toLong()).toInt()
     var resta by remember(ate) { mutableIntStateOf(falta()) }
     val linha = remember(ate) { mutableFloatStateOf(0f) }
@@ -313,14 +314,18 @@ private fun Descanso(ate: Long, inteiro: Int, aviso: Pair<String, () -> Unit>?, 
     }
     if (resta == 0) return resto()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.clickable(role = Role.Button, onClick = pular).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // Lida só ao desenhar, para não refazer o texto a cada passo.
-            Canvas(Modifier.width(160.dp).height(12.dp)) {
-                val meia = size.width / 2 * linha.floatValue
-                drawLine(LASER, Offset(center.x - meia, 1.dp.toPx()), Offset(center.x + meia, 1.dp.toPx()), 2.dp.toPx())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Toque("Pular", Modifier.weight(1f)) { mudar(0) }
+            Column(Modifier.width(132.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                // Lida só ao desenhar, para não refazer o texto a cada passo.
+                Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                    val meia = size.width / 2 * linha.floatValue
+                    drawLine(LASER, Offset(center.x - meia, 1.dp.toPx()), Offset(center.x + meia, 1.dp.toPx()), 2.dp.toPx())
+                }
+                Texto(tempo(resta), 40, FontWeight.SemiBold, LASER)
+                Texto("descanso", 13, cor = LocalCores.current.fraca)
             }
-            Texto(tempo(resta), 40, FontWeight.SemiBold, LASER)
-            Texto("descanso · toque para pular", 13, cor = LocalCores.current.fraca)
+            Toque("+15 s", Modifier.weight(1f)) { if (resta + 15 <= DESCANSO_MAX) mudar(15) }
         }
         aviso?.let { (texto, pedir) -> Toque(texto, aoTocar = pedir) }
     }
@@ -344,7 +349,9 @@ fun Resumo(e: Estado, s: Sessao, salvarNoTreino: (() -> Unit)?, fechar: () -> Un
     Rolavel {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Etiqueta(s.nome)
-            Texto("Treino feito", 38, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 24.dp))
+            Texto("Treino feito", 38, FontWeight.SemiBold)
+            val seguidas = remember(e.sessoes) { sequencia(e.sessoes.map { it.dia }, LocalDate.now()) }
+            Texto(if (seguidas > 1) "$seguidas semanas seguidas" else "", 16, cor = c.fraca, modifier = Modifier.padding(bottom = 24.dp))
             numero("Duração", if (minutos < 60) "$minutos min" else "${minutos / 60} h ${minutos % 60} min")
             numero("Carga total", quilos(volume(s.series)))
             numero("Séries", "${s.series.count { it.tipo != Tipo.AQUECIMENTO }}")

@@ -107,9 +107,9 @@ data class Perfil(
     @PrimaryKey val id: Int = 1,
 )
 
-/** A sua anotação sobre um exercício, do catálogo ou seu. */
+/** O que você ajustou num exercício, do catálogo ou seu: a anotação e, se mudou, de quanto em quanto a carga sobe. */
 @Entity
-data class Nota(@PrimaryKey val exercicio: String, val texto: String)
+data class Nota(@PrimaryKey val exercicio: String, val texto: String, val salto: Double? = null)
 
 /** O que você bebeu num dia, copo a copo, em ml, e a [meta] que valia nele. */
 @Entity
@@ -127,12 +127,20 @@ data class Estado(
     val notas: List<Nota> = emptyList(),
     val agua: List<Agua> = emptyList(),
 ) {
-    val catalogo get() = CATALOGO + proprios
+    val catalogo by lazy {
+        val saltos = notas.associate { it.exercicio to it.salto }
+        (CATALOGO + proprios).map { x -> saltos[x.id]?.let { x.copy(salto = it) } ?: x }
+    }
+    private val nomes by lazy { catalogo.associate { it.id to it.nome } }
     val ativo get() = programas.find { it.ativo }
     fun treinosDe(programa: Long) = treinos.filter { it.programa == programa }.sortedBy { it.ordem }
     fun notaDe(exercicio: String) = notas.find { it.exercicio == exercicio }?.texto.orEmpty()
-    fun comNota(exercicio: String, texto: String) =
-        copy(notas = notas.filter { it.exercicio != exercicio } + if (texto.isBlank()) emptyList() else listOf(Nota(exercicio, texto)))
+    fun comNota(exercicio: String, texto: String) = ajustar(exercicio) { it.copy(texto = texto) }
+    fun comSalto(exercicio: String, salto: Double) = ajustar(exercicio) { it.copy(salto = salto) }
+    private fun ajustar(exercicio: String, f: (Nota) -> Nota): Estado {
+        val nova = f(notas.find { it.exercicio == exercicio } ?: Nota(exercicio, ""))
+        return copy(notas = notas.filter { it.exercicio != exercicio } + if (nova.texto.isBlank() && nova.salto == null) emptyList() else listOf(nova))
+    }
     fun aguaDe(dia: LocalDate) = agua.find { it.dia == dia }?.ml ?: 0
     fun metaDeAgua(dia: LocalDate): Int {
         val doDia = ativo?.let { situacao(treinosDe(it.id), sessoes, it, dia).first }
@@ -149,7 +157,23 @@ data class Estado(
         val item = Item(exercicio, descanso = perfil?.descanso ?: 90)
         return perfil?.objetivo?.let { item.copy(min = it.min, max = it.max) } ?: item
     }
-    fun nomeDe(exercicio: String) = catalogo.find { it.id == exercicio }?.nome ?: exercicio
+    fun nomeDe(exercicio: String) = nomes[exercicio] ?: exercicio
+
+    /** Junta o que veio de um arquivo. O que já está aqui fica como está: só entra o que falta. */
+    fun trazer(de: Estado): Estado {
+        fun <T> juntar(aqui: List<T>, la: List<T>, id: (T) -> Any) = aqui.map(id).toSet().let { tem -> aqui + la.filter { id(it) !in tem } }
+        val meus = sessoes.map { it.id }.toSet()
+        return copy(
+            programas = juntar(programas, if (ativo == null) de.programas else de.programas.map { it.copy(ativo = false) }) { it.id },
+            treinos = juntar(treinos, de.treinos) { it.id },
+            // Até a 0.6 o arquivo não levava o id do treino feito: vale o dia, a hora e o nome.
+            sessoes = juntar(sessoes, de.sessoes.filter { it.id !in meus }) { Triple(it.dia, it.inicio, it.nome) }.sortedWith(compareBy({ it.dia }, { it.inicio })),
+            proprios = juntar(proprios, de.proprios) { it.id },
+            notas = juntar(notas, de.notas) { it.exercicio },
+            agua = juntar(agua, de.agua) { it.dia }.sortedBy { it.dia },
+            perfil = if (perfil == null || perfil == Perfil()) de.perfil ?: perfil else perfil,
+        )
+    }
 }
 
 private fun <T> JSONArray.lista(f: (JSONObject) -> T) = List(length()) { f(getJSONObject(it)) }
@@ -211,8 +235,8 @@ interface StreakDao {
 
 @Database(
     entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -293,23 +317,56 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
     )
 }
 
+private const val VERSAO = 7
+
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
-    put("versao", 6)
+    put("versao", VERSAO)
     perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua)) }
-    put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto) })
+    put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto); put("salto", it.salto) })
     put("agua", array(agua) { put("dia", it.dia.toString()); put("copos", JSONArray(it.copos)); put("meta", it.meta) })
     put("programas", array(programas) {
         put("id", it.id); put("nome", it.nome); put("divisao", it.divisao.name); put("desde", it.desde.toString())
-        put("ativo", it.ativo); put("arquivado", it.arquivado)
+        put("ativo", it.ativo); put("arquivado", it.arquivado); put("pulados", JSONArray(it.pulados.map { d -> d.toString() }))
     })
     put("treinos", array(treinos) {
         put("id", it.id); put("programa", it.programa); put("nome", it.nome); put("ordem", it.ordem); put("dias", it.dias); put("itens", itens(it.itens))
     })
     put("sessoes", array(sessoes) {
-        put("dia", it.dia.toString()); put("treino", it.treino); put("nome", it.nome); put("inicio", it.inicio); put("fim", it.fim); put("series", series(it.series))
+        put("id", it.id); put("dia", it.dia.toString()); put("treino", it.treino); put("nome", it.nome); put("inicio", it.inicio); put("fim", it.fim); put("series", series(it.series))
     })
     put("proprios", array(proprios) {
         put("id", it.id); put("nome", it.nome); put("musculo", it.musculo.name); put("equipamento", it.equipamento.name); put("salto", it.salto)
     })
 }.toString()
+
+/** O caminho de volta de [paraJson]. Lança uma exceção se o texto não for uma exportação do Streak que esta versão entende. */
+fun estadoDe(json: String): Estado = JSONObject(json).run {
+    require(getInt("versao") <= VERSAO) { MAIS_NOVA }
+    fun lista(nome: String) = optJSONArray(nome) ?: JSONArray()
+    fun JSONObject.dia(nome: String) = LocalDate.parse(getString(nome))
+    fun JSONObject.numero(nome: String) = if (has(nome)) getDouble(nome) else null
+    Estado(
+        programas = lista("programas").lista {
+            val pulados = it.optJSONArray("pulados") ?: JSONArray()
+            Programa(it.getLong("id"), it.getString("nome"), Divisao.valueOf(it.getString("divisao")), it.dia("desde"), it.optBoolean("ativo"), it.optBoolean("arquivado"), List(pulados.length()) { i -> LocalDate.parse(pulados.getString(i)) })
+        },
+        treinos = lista("treinos").lista { Treino(it.getLong("id"), it.getLong("programa"), it.getString("nome"), it.getInt("ordem"), it.optInt("dias"), it.getJSONArray("itens").itens()) },
+        sessoes = lista("sessoes").lista {
+            Sessao(if (it.has("id")) it.getLong("id") else novoId(), it.dia("dia"), if (it.has("treino")) it.getLong("treino") else null, it.getString("nome"), it.optLong("inicio"), it.optLong("fim"), it.getJSONArray("series").series())
+        },
+        proprios = lista("proprios").lista {
+            Exercicio(it.getString("nome"), Musculo.valueOf(it.getString("musculo")), it.optDouble("salto", 2.5), Equipamento.valueOf(it.optString("equipamento", "CORPO")), it.optString("id", it.getString("nome")))
+        },
+        perfil = optJSONObject("perfil")?.run {
+            Perfil(
+                if (has("objetivo")) Objetivo.valueOf(getString("objetivo")) else null, if (has("corpo")) Corpo.valueOf(getString("corpo")) else null,
+                numero("peso"), numero("altura")?.toInt(), optInt("descanso", 90), numero("agua")?.toInt(),
+            )
+        },
+        notas = lista("notas").lista { Nota(it.getString("e"), it.optString("texto"), it.numero("salto")) },
+        agua = lista("agua").lista { a -> a.getJSONArray("copos").let { Agua(a.dia("dia"), List(it.length()) { i -> it.getInt(i) }, a.getInt("meta")) } },
+    )
+}
+
+const val MAIS_NOVA = "Este arquivo é de uma versão mais nova do Streak. Atualize o app e tente de novo."

@@ -238,11 +238,14 @@ fun Item.podeEmendar(n: Int) = n > 0 && tipos.getOrNull(n - 1) != Tipo.AQUECIMEN
 
 @Composable
 fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exercicio) -> Unit, detalhe: @Composable (String, () -> Unit) -> Unit, voltar: () -> Unit) {
-    // shortcut: rascunho não sobrevive ao Android recriar a tela; guardar no estado se incomodar.
-    var nome by remember { mutableStateOf(original.nome) }
-    var itens by remember { mutableStateOf(original.itens) }
+    val conversor = remember { Conversores() }
+    var nome by rememberSaveable { mutableStateOf(original.nome) }
+    // Em texto, para o rascunho sobreviver ao Android recriar a tela.
+    val guardado = rememberSaveable { mutableStateOf(conversor.deItens(original.itens)) }
+    var itens by remember { mutableStateOf(conversor.paraItens(guardado.value)) }
+    LaunchedEffect(itens) { guardado.value = conversor.deItens(itens) }
     // Treino ainda vazio: vai direto escolher os exercícios.
-    var buscando by remember { mutableStateOf(original.itens.isEmpty()) }
+    var buscando by rememberSaveable { mutableStateOf(original.itens.isEmpty()) }
     var saindo by remember { mutableStateOf(false) }
     var vendo by remember { mutableStateOf<String?>(null) }
     var tipoDe by remember { mutableStateOf<Pair<Int, Int>?>(null) }

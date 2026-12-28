@@ -1,12 +1,13 @@
 package app.streak
 
-import android.content.Intent
 import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -14,7 +15,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
@@ -30,6 +33,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
@@ -117,6 +123,26 @@ class MainActivity : ComponentActivity() {
             fun comecar(t: Treino?) = mudar(estado.copy(andamento = Andamento(t?.id, t?.nomeCompleto(estado.catalogo) ?: "Treino livre", LocalDate.now(), System.currentTimeMillis(), t?.itens.orEmpty())))
             fun criar(x: Exercicio) = mudar(estado.copy(proprios = estado.proprios + x))
 
+            val escopo = rememberCoroutineScope()
+            var achado by remember { mutableStateOf<Estado?>(null) }
+            var recado by remember { mutableStateOf("") }
+            val salvar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { onde ->
+                if (onde != null) escopo.launch {
+                    val ok = withContext(Dispatchers.IO) { runCatching { contentResolver.openOutputStream(onde, "wt")!!.use { it.write(estado.paraJson().encodeToByteArray()) } }.isSuccess }
+                    recado = if (ok) "Cópia salva. Guarde o arquivo num lugar fora do celular, como o Google Drive." else "Não deu para salvar aí. Escolha outro lugar."
+                }
+            }
+            val escolher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { onde ->
+                if (onde != null) escopo.launch {
+                    withContext(Dispatchers.IO) { runCatching { estadoDe(contentResolver.openInputStream(onde)!!.use { it.readBytes().decodeToString() }) } }
+                        .onSuccess { achado = it }
+                        .onFailure { recado = it.message.takeIf { m -> m == MAIS_NOVA } ?: "Este arquivo não é uma cópia do Streak." }
+                }
+            }
+            val exportar = { salvar.launch("streak-${LocalDate.now()}.json") }
+            // Qualquer tipo: cada app de arquivos dá um nome diferente para o JSON.
+            val trazer = { escolher.launch(arrayOf("*/*")) }
+
             fun mudarPerfil(p: Perfil) = mudar(estado.copy(perfil = p))
             val detalhe: @Composable (String, () -> Unit) -> Unit = { id, voltar -> TelaExercicio(estado, id, ::mudar, voltar) }
 
@@ -156,7 +182,7 @@ class MainActivity : ComponentActivity() {
                             MaterialTheme(tema) {
                                 Box(if (saindo) Modifier.pointerInput(Unit) { semToque() } else Modifier) {
                                     when {
-                                        tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil) {
+                                        tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil, trazer) {
                                             if (estado.perfil == null) mudarPerfil(Perfil())
                                             chegando = false
                                         }
@@ -211,7 +237,7 @@ class MainActivity : ComponentActivity() {
                                             aba = 1
                                         }
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
-                                        tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { exportar(estado) }) { pagina = null }
+                                        tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, exportar, trazer) { pagina = null }
                                         tela.onde == Onde.AGUA -> TelaAgua(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
                                         tela.onde == Onde.PERIODOS -> Periodos(tela.estado) { pagina = Onde.HISTORICO }
@@ -238,6 +264,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                achado?.let { a ->
+                    MaterialTheme(lightColorScheme(primary = CLARO.verde, surfaceContainerHigh = CLARO.cartao)) {
+                        val dias = a.sessoes.map { it.dia }.distinct().size
+                        Confirmar("Achei ${quantos(a.treinos.size, "treino", "treinos")} e ${quantos(dias, "dia", "dias")} de histórico. Nada do que já está aqui será apagado.", "Trazer", { achado = null }) {
+                            val junto = estado.trazer(a)
+                            mudar(junto.copy(perfil = junto.perfil ?: Perfil()))
+                            chegando = false
+                        }
+                    }
+                }
+                if (recado.isNotEmpty()) MaterialTheme(lightColorScheme(primary = CLARO.verde, surfaceContainerHigh = CLARO.cartao)) {
+                    AlertDialog({ recado = "" }, text = { Texto(recado) }, confirmButton = { TextButton({ recado = "" }) { Texto("OK", cor = CLARO.verde) } })
+                }
                 AnimatedVisibility(aberta in NAS_ABAS, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(100))) {
                     Barra(aba.coerceAtMost(ABAS.lastIndex)) { if (aberta in NAS_ABAS) aba = it }
                 }
@@ -260,10 +299,5 @@ class MainActivity : ComponentActivity() {
             val proximo = proximoDe(a.itens, a.series, ultimo)?.let { "Depois: ${estado.nomeDe(it.exercicio)}" } ?: "Depois, é só terminar o treino"
             Aviso.contar(this, a.descansoAte, proximo)
         }
-    }
-
-    private fun exportar(e: Estado) {
-        val envio = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, e.paraJson())
-        startActivity(Intent.createChooser(envio, "Exportar dados do Streak"))
     }
 }

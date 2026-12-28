@@ -351,6 +351,10 @@ fun TelaExercicio(e: Estado, id: String, mudar: (Estado) -> Unit, voltar: () -> 
             Texto(recorde.texto(), 16, FontWeight.SemiBold)
         }
     }
+    if (exercicio != null && exercicio.salto > 0) {
+        fun subir(lado: Int) = SALTOS.getOrNull(SALTOS.indexOfFirst { it >= exercicio.salto } + lado)?.let { mudar(e.comSalto(id, it)) } ?: Unit
+        Passo("A carga sobe de", "${num(exercicio.salto)} kg", { subir(-1) }) { subir(1) }
+    }
     Campo(nota, "Anotação (regulagem, pegada, cuidado…)", limite = 300) { nota = it; mudar(e.comNota(id, it)) }
     if (feitas.isNotEmpty()) Texto("Todas as vezes", 18, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
     feitas.asReversed().take(quantas).forEach { (dia, series) ->
