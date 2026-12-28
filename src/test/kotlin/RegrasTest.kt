@@ -154,8 +154,8 @@ class RegrasTest {
         assertEquals(listOf(dia to 12.0), pontos(listOf(dia to listOf(Serie("Flexão", 0.0, 9), Serie("Flexão", 0.0, 12)))))
         assertEquals(listOf(dia to 60.0), pontos(listOf(dia to series(60.0, 9) + Serie("Supino reto", 80.0, 1, Tipo.AQUECIMENTO))))
         // cargas misturadas: só as séries da maior carga aparecem junto dela
-        assertEquals("Última vez: 80 kg × 6.", sugerir(item, 2.5, series(80.0, 6) + series(50.0, 12)).porque.substringBefore(" Hoje"))
-        assertEquals("Última vez: 12, 10 repetições.", sugerir(item, 0.0, series(0.0, 12, 10)).porque.substringBefore(" Hoje"))
+        assertEquals("Última vez: 80 kg × 6", sugerir(item, 2.5, series(80.0, 6) + series(50.0, 12)).porque)
+        assertEquals("Última vez: 12, 10 repetições", sugerir(item, 0.0, series(0.0, 12, 10)).porque)
     }
 
     @Test fun objetivoDefineAFaixaDoExercicioNovo() {
@@ -163,5 +163,61 @@ class RegrasTest {
         assertEquals(Item("x"), Estado(perfil = Perfil()).novoItem("x"))
         assertEquals("", Estado().comNota("x", "banco 3").comNota("x", " ").notaDe("x"))
         assertEquals(22.9, imc(70.0, 175), 0.05)
+    }
+
+    @Test fun duracaoEstimada() {
+        // 60 + 4 × 40 + 4 × 120 = 700 s; no bi-set, 3 voltas com um descanso só: 60 + 240 + 180 = 480 s
+        val sozinho = Item("a", List(4) { Tipo.NORMAL }, descanso = 120)
+        val juntos = juntar(listOf(Item("b", descanso = 60), Item("c", descanso = 60)), 0)
+        assertEquals(10, minutos(listOf(sozinho)))
+        assertEquals(20, minutos(listOf(sozinho) + juntos))
+        assertEquals(5, minutos(listOf(Item("d", listOf(Tipo.NORMAL), descanso = 0))))
+    }
+
+    @Test fun hojeMostraUmaCoisaSo() {
+        val segunda = LocalDate.of(2026, 12, 21)
+        val terca = segunda.plusDays(1)
+        val p = Programa(1, "p", Divisao.AB, segunda)
+        val a = Treino(1, 1, "A", 0, bit(1))
+        val b = Treino(2, 1, "B", 1, bit(3))
+        val t = listOf(a, b)
+        fun feito(id: Long, dia: LocalDate) = Sessao(dia.toEpochDay(), dia, id, "", 0, 0, emptyList())
+
+        assertEquals(Situacao.TREINO to (a to segunda), situacao(t, emptyList(), p, segunda))
+        assertEquals(Situacao.FEITO to (b to segunda.plusDays(2)), situacao(t, listOf(feito(1, segunda)), p, segunda))
+        assertEquals(Situacao.PULADO to (b to segunda.plusDays(2)), situacao(t, emptyList(), p.copy(pulados = listOf(segunda)), segunda))
+        assertEquals(Situacao.DESCANSO to (b to segunda.plusDays(2)), situacao(t, listOf(feito(1, segunda)), p, terca))
+        assertEquals(Situacao.ATRASADO to (a to segunda), situacao(t, emptyList(), p, terca))
+        // só um dia por semana: o próximo é daqui a sete dias; sem dia nenhum, não há próximo
+        assertEquals(Situacao.FEITO to (a to segunda.plusDays(7)), situacao(listOf(a), listOf(feito(1, segunda)), p, segunda))
+        assertEquals(Situacao.DESCANSO to null, situacao(listOf(a.copy(dias = 0)), emptyList(), p, segunda))
+    }
+
+    @Test fun letraENomeDoTreino() {
+        val t = Treino(1, 1, "A · Peito, ombro e tríceps", 2)
+        assertEquals("A" to "Peito, ombro e tríceps", t.letra() to t.titulo(CATALOGO))
+        // só a letra: diz os músculos, do mais trabalhado para o menos
+        val soLetra = t.copy(nome = "B", itens = listOf("Rosca direta", "Puxada frente", "Remada baixa").map { Item(it) })
+        assertEquals("B" to "Costas e bíceps", soLetra.letra() to soLetra.titulo(CATALOGO))
+        assertEquals("Treino B", soLetra.copy(itens = emptyList()).titulo(CATALOGO))
+        assertEquals(listOf("B · Costas e bíceps", t.nome), listOf(soLetra, t).map { it.nomeCompleto(CATALOGO) })
+        // sem letra no nome: vale a posição
+        listOf("Push", "A volta", "Treino 4").forEach { assertEquals("C" to it, t.copy(nome = it).run { letra() to titulo(CATALOGO) }) }
+    }
+
+    @Test fun fraseDaEvolucao() {
+        val dia = LocalDate.of(2026, 12, 1)
+        fun em(vararg v: Double) = v.mapIndexed { i, x -> dia.plusWeeks(i.toLong()) to x }
+        assertEquals("Subiu 2,5 kg em 2 semanas", frase(em(50.0, 50.0, 52.5), "kg"))
+        assertEquals("Desceu 1 repetição em 1 semana", frase(em(12.0, 11.0), "repetições"))
+        assertEquals("Igual há 1 semana", frase(em(50.0, 50.0), "kg"))
+        assertEquals("Faça de novo para ver a sua linha", frase(em(50.0), "kg"))
+        // dois treinos na mesma semana
+        assertEquals("Subiu 5 kg em 1 semana", frase(listOf(dia to 50.0, dia.plusDays(2) to 55.0), "kg"))
+    }
+
+    @Test fun exercicioNovoUsaODescansoPadrao() {
+        assertEquals(90, Estado().novoItem("a").descanso)
+        assertEquals(Item("a", min = 3, max = 6, descanso = 150), Estado(perfil = Perfil(Objetivo.FORCA, descanso = 150)).novoItem("a"))
     }
 }

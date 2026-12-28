@@ -17,8 +17,8 @@ android {
         applicationId = "app.streak.treino"
         minSdk = 28
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
     buildFeatures { compose = true }
     buildTypes {

@@ -3,6 +3,7 @@ package app.streak
 import android.content.Context
 import android.util.AtomicFile
 import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -94,13 +95,14 @@ data class Andamento(
     @PrimaryKey val id: Int = 1,
 )
 
-/** Tudo é opcional. [altura] em centímetros. */
+/** Tudo é opcional. [altura] em centímetros; [descanso], em segundos, é o de um exercício novo. */
 @Entity
 data class Perfil(
     val objetivo: Objetivo? = null,
     val corpo: Corpo? = null,
     val peso: Double? = null,
     val altura: Int? = null,
+    @ColumnInfo(defaultValue = "90") val descanso: Int = 90,
     @PrimaryKey val id: Int = 1,
 )
 
@@ -123,7 +125,10 @@ data class Estado(
     fun notaDe(exercicio: String) = notas.find { it.exercicio == exercicio }?.texto.orEmpty()
     fun comNota(exercicio: String, texto: String) =
         copy(notas = notas.filter { it.exercicio != exercicio } + if (texto.isBlank()) emptyList() else listOf(Nota(exercicio, texto)))
-    fun novoItem(exercicio: String) = perfil?.objetivo?.let { Item(exercicio, min = it.min, max = it.max) } ?: Item(exercicio)
+    fun novoItem(exercicio: String): Item {
+        val item = Item(exercicio, descanso = perfil?.descanso ?: 90)
+        return perfil?.objetivo?.let { item.copy(min = it.min, max = it.max) } ?: item
+    }
     fun nomeDe(exercicio: String) = catalogo.find { it.id == exercicio }?.nome ?: exercicio
 }
 
@@ -181,8 +186,8 @@ interface StreakDao {
 
 @Database(
     entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -264,8 +269,8 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
-    put("versao", 4)
-    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura)) }
+    put("versao", 5)
+    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso)) }
     put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto) })
     put("programas", array(programas) {
         put("id", it.id); put("nome", it.nome); put("divisao", it.divisao.name); put("desde", it.desde.toString())

@@ -1,30 +1,40 @@
 package app.streak
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 
 // Tocar de novo na opção marcada desmarca: tudo no perfil é opcional.
 
 @Composable
-private fun EscolherObjetivo(p: Perfil, mudar: (Perfil) -> Unit) {
-    Fileira { Objetivo.entries.forEach { Pilula(it.nome, marcada = it == p.objetivo) { mudar(p.copy(objetivo = if (it == p.objetivo) null else it)) } } }
-    val (min, max) = p.objetivo?.let { it.min to it.max } ?: (8 to 12)
-    Texto("Um exercício novo começa com $min a $max repetições. Você muda como quiser.", 13, cor = LocalCores.current.fraca)
+private fun EscolherObjetivo(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Objetivo.entries.forEach { Opcao(it.nome, it == p.objetivo) { mudar(p.copy(objetivo = if (it == p.objetivo) null else it)) } }
 }
 
 @Composable
-private fun EscolherCorpo(p: Perfil, mudar: (Perfil) -> Unit) {
-    Fileira { Corpo.entries.forEach { Pilula(it.nome, marcada = it == p.corpo) { mudar(p.copy(corpo = if (it == p.corpo) null else it)) } } }
-    p.corpo?.let { Texto(it.dica, 13, cor = LocalCores.current.fraca) }
+private fun EscolherCorpo(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Corpo.entries.forEach { Opcao(it.nome, it == p.corpo) { mudar(p.copy(corpo = if (it == p.corpo) null else it)) } }
 }
 
 @Composable
-private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) {
+private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     var peso by rememberSaveable { mutableStateOf(p.peso?.let(::num).orEmpty()) }
     var altura by rememberSaveable { mutableStateOf(p.altura?.toString().orEmpty()) }
     val kg = peso.replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..400.0 }
@@ -39,36 +49,98 @@ private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) {
         mudar(p.copy(altura = novo.toIntOrNull()?.takeIf { it in 100..250 }))
     }
     if (altura.isNotEmpty() && cm == null) Texto("Use a altura em centímetros, como 175.", 13)
-    if (kg != null && cm != null) Texto("IMC: ${"%.1f".format(BR, imc(kg, cm))}. Ele não separa músculo de gordura, então é só uma referência.", 13, cor = LocalCores.current.fraca)
 }
 
 @Composable
-fun Voce(e: Estado, mudar: (Perfil) -> Unit, exportar: () -> Unit) = Pagina {
-    val p = e.perfil ?: Perfil()
-    Titulo("Você")
-    Texto("Tudo é opcional, e você muda quando quiser.", cor = LocalCores.current.fraca)
-    Cartao { Texto("Seu objetivo", 16, FontWeight.SemiBold); EscolherObjetivo(p, mudar) }
-    Cartao { Texto("Como você se vê", 16, FontWeight.SemiBold); EscolherCorpo(p, mudar) }
-    Cartao { Texto("Peso e altura", 16, FontWeight.SemiBold); Medidas(p, mudar) }
-    Pilula("Exportar meus dados", Modifier.fillMaxWidth(), aoTocar = exportar)
+fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, voltar: () -> Unit) = Pagina {
+    val c = LocalCores.current
+    var aberta by rememberSaveable { mutableStateOf("") }
+    Cabecalho("Configurações", voltar)
+
+    Spacer(Modifier.height(8.dp))
+    Etiqueta("você")
+    Column {
+        Linha("Objetivo", p.objetivo?.nome.orEmpty()) { aberta = "objetivo" }
+        Linha("Corpo", p.corpo?.nome.orEmpty()) { aberta = "corpo" }
+        Linha("Peso e altura", listOfNotNull(p.peso?.let { "${num(it)} kg" }, p.altura?.let { "$it cm" }).joinToString(" · ")) { aberta = "medidas" }
+    }
+    Spacer(Modifier.height(16.dp))
+    Etiqueta("treino")
+    Linha("Descanso padrão", tempo(p.descanso)) { aberta = "descanso" }
+    Spacer(Modifier.height(16.dp))
+    Etiqueta("dados")
+    Linha("Exportar meus dados", aoTocar = exportar)
+
+    val fechar = { aberta = "" }
+    @Composable
+    fun titulo(texto: String) = Texto(texto, 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 16.dp))
+    @Composable
+    fun nota(texto: String) = Texto(texto, 13, cor = c.fraca, modifier = Modifier.padding(top = 14.dp))
+    when (aberta) {
+        "objetivo" -> Folha(fechar) {
+            titulo("Qual é o seu objetivo?")
+            EscolherObjetivo(p, mudar)
+            val (min, max) = p.objetivo?.let { it.min to it.max } ?: (8 to 12)
+            nota("Um exercício novo começa com $min a $max repetições.")
+        }
+        "corpo" -> Folha(fechar) {
+            titulo("Como você se vê?")
+            EscolherCorpo(p, mudar)
+            p.corpo?.let { nota(it.dica) }
+        }
+        // Diálogo, e não folha: ele se ajeita sozinho com o teclado aberto.
+        "medidas" -> AlertDialog(
+            onDismissRequest = fechar,
+            text = {
+                Column {
+                    Medidas(p, mudar)
+                    if (p.peso != null && p.altura != null) nota("IMC ${"%.1f".format(BR, imc(p.peso, p.altura))}. Ele não separa músculo de gordura.")
+                }
+            },
+            confirmButton = { TextButton(fechar) { Texto("Pronto", cor = c.verde) } },
+        )
+        "descanso" -> Folha(fechar) {
+            titulo("Descanso padrão")
+            fun descansar(s: Int) = mudar(p.copy(descanso = s.coerceIn(0, DESCANSO_MAX)))
+            Passo("Entre as séries", tempo(p.descanso), { descansar(p.descanso - 15) }) { descansar(p.descanso + 15) }
+            nota("Vale para os exercícios que você incluir daqui em diante.")
+        }
+    }
 }
 
-/** Primeira abertura. Cada resposta já fica salva; pular leva direto ao app. */
+private const val PERGUNTAS = 3
+
+/** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. */
 @Composable
-fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, terminar: () -> Unit) = Pagina {
+fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, terminar: () -> Unit) = Column(Modifier.fillMaxSize()) {
+    val c = LocalCores.current
     var passo by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(passo > 0) { passo-- }
-    if (passo > 0) Etiqueta("$passo de 3 · opcional")
-    when (passo) {
-        0 -> {
-            Titulo("Treino no prumo.")
-            Texto("Monte os seus treinos, registre cada série em um toque e veja a sua linha subir. Funciona sem internet.", cor = LocalCores.current.fraca)
-            Texto("Antes, três perguntas rápidas para ajustar o app a você.", cor = LocalCores.current.fraca)
+    val andou = animateFloatAsState(passo / PERGUNTAS.toFloat(), tween(220), label = "andou")
+    Box(Modifier.weight(1f)) {
+        AnimatedContent(passo, Modifier.fillMaxSize(), transitionSpec = { passagem(targetState > initialState) }, label = "pergunta") { n ->
+            if (n == 0) PaginaCheia(fio = true) { altura ->
+                Rolavel {
+                    Prumo(altura * 0.32f, altura * 0.2f, Modifier.fillMaxWidth())
+                    Column(Modifier.fillMaxWidth().padding(vertical = altura * 0.06f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(painterResource(R.drawable.nome), "Streak", Modifier.padding(top = 10.dp, bottom = 12.dp))
+                        Texto("Treino no prumo.", 16, cor = c.fraca)
+                    }
+                }
+            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 92.dp, bottom = 20.dp), Arrangement.spacedBy(32.dp)) {
+                Texto(when (n) { 1 -> "Qual é o seu objetivo?"; 2 -> "Como você se vê?"; else -> "Seu peso e altura" }, 38, FontWeight.SemiBold)
+                when (n) { 1 -> EscolherObjetivo(p, mudar); 2 -> EscolherCorpo(p, mudar); else -> Medidas(p, mudar) }
+            }
         }
-        1 -> { Titulo("Qual é o seu objetivo?"); EscolherObjetivo(p, mudar) }
-        2 -> { Titulo("Como você se vê?"); EscolherCorpo(p, mudar) }
-        else -> { Titulo("Peso e altura"); Medidas(p, mudar) }
+        // Parada por cima, enquanto as perguntas passam por baixo.
+        if (passo > 0) Row(Modifier.background(c.fundo).padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(4.dp).background(c.borda, CircleShape)) {
+                Box(Modifier.fillMaxWidth(andou.value).fillMaxHeight().background(LASER, CircleShape))
+            }
+            Toque("Pular", Modifier.width(72.dp), terminar)
+        }
     }
-    Botao(if (passo < 3) "Continuar" else "Começar a usar") { if (passo < 3) passo++ else terminar() }
-    Pilula("Pular", Modifier.fillMaxWidth(), aoTocar = terminar)
+    Botao(when (passo) { 0 -> "Começar"; PERGUNTAS -> "Pronto"; else -> "Continuar" }, Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+        if (passo < PERGUNTAS) passo++ else terminar()
+    }
 }

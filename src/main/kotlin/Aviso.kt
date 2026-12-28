@@ -55,9 +55,9 @@ class FimDoDescanso : BroadcastReceiver() {
     }
 }
 
-/** Botão que pede o que falta para o aviso funcionar fora do app; some quando está tudo liberado. */
+/** O que falta para o aviso funcionar fora do app: o que dizer e como pedir. Nulo quando está tudo liberado. */
 @Composable
-fun PedirAviso() {
+fun avisoFaltando(): Pair<String, () -> Unit>? {
     val c = LocalContext.current
     fun abrir(tela: String) = c.startActivity(Intent(tela).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName).apply { if (tela == Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) data = "package:${c.packageName}".toUri() })
     var avisa by remember { mutableStateOf(Aviso.notificacoes(c).areNotificationsEnabled()) }
@@ -69,12 +69,13 @@ fun PedirAviso() {
         onPauseOrDispose {}
     }
     val pedido = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { avisa = it; negou = !it }
-    when {
-        !avisa -> Pilula("Avisar mesmo fora do app") {
+    return when {
+        !avisa -> "Avisar mesmo fora do app" to {
             // Depois de negada, a permissão só volta pela tela de ajustes.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !negou) pedido.launch(Manifest.permission.POST_NOTIFICATIONS)
             else abrir(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         }
-        !exato && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> Pilula("Avisar na hora exata") { abrir(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }
+        !exato && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> "Avisar na hora exata" to { abrir(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }
+        else -> null
     }
 }

@@ -1,0 +1,45 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Logos do Streak</title><style>
+@font-face{font-family:Sora;src:url(../../src/main/res/font/sora.ttf);font-weight:100 800}
+body{margin:0;background:#e9eeea;color:#0b1410;font:15px Sora;padding:36px;width:1128px}
+h2{font-size:21px;font-weight:600;margin:0 0 14px}section+h2{margin-top:34px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:24px 20px}p{margin:0 0 9px;color:#56635c}b{color:#0b1410;font-weight:600}
+.c{border-radius:18px;overflow:hidden}.e{background:#0b1410;height:190px}.l{background:#fff;height:104px}
+.e,.l{display:flex;align-items:center;justify-content:center;gap:14px}.l{gap:16px}svg{display:block;overflow:visible}
+</style><h2>Símbolo e nome</h2><section id="s"></section><h2>Só o nome</h2><section id="n"></section><script>
+const G='#10c97f',D='#0b1410',W='#fff'
+const bar=(x,y,w,h,f,r=2)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"/>`
+// S: duas curvas ligadas pela tangente comum, que é a barra verde
+const S=(t,f,e=10.5)=>{const r=5.8,x1=22.5,y1=15+r,x2=41.5,y2=49-r,dx=x2-x1,dy=y2-y1,a=Math.atan2(dy,dx)-Math.asin(2*r/Math.hypot(dx,dy))
+ const ux=Math.cos(a),uy=Math.sin(a),p=[x1-uy*r,y1+ux*r],q=[x2+uy*r,y2-ux*r],o=e/2+.2,g=1.2
+ const em=(P,s)=>`${P[0]+ux*s},${P[1]+uy*s}`
+ return `<g fill="none" stroke-width="${e}"><path stroke="${t}" d="M49,15H${x1}A${r},${r} 0 0 0 ${p}M15,49H${x2}A${r},${r} 0 0 0 ${q}"/><path stroke="${f}" stroke-width="${e+.6}" d="M${em(p,0)}L${em(q,0)}"/><path stroke="${G}" d="M${em(p,g)}L${em(q,-g)}"/></g>`}
+const simb={
+A:(t,f)=>[[12,17,30],[22.75,11,42],[33.25,11,42],[44,17,30]].map(([x,y,h])=>bar(x,y,8,h,t)).join('')+`<path d="M2,37.8L62,26.200" stroke="${f}" stroke-width="11.500"/><path d="M6,37L58,27" stroke="${G}" stroke-width="6.500" stroke-linecap="round"/>`,
+B:S,
+C:(t,f)=>`<path d="M22.300,29L19.800,15.500Q18.700,9.250 25,9.250H39Q45.300,9.250 44.200,15.500L41.700,29" fill="none" stroke="${G}" stroke-width="6.500"/><circle cx="32" cy="39" r="19.800" fill="${f}"/><path fill="${t}" d="M22.500,53.500A16.300,16.300 0 1 1 41.500,53.500z" stroke="${t}" stroke-width="1.800" stroke-linejoin="round"/>`,
+D:(t)=>bar(29,3,6,17.500,G,3)+`<path fill="${t}" d="M18.500,23.500H45.500L49,30L47.900,32.200H16.100L15,30zM17.700,35.700H46.300L41.500,44H22.500zM24.300,47.500H39.700L32,60z"/>`}
+const P=(k,v,t,z)=>{const e=document.getElementById(k);e.insertAdjacentHTML('beforeend',`<div><p><b>${v}</b> · ${t}</p><div class="c">${z}</div></div>`)}
+const sy=(k,z,t,f)=>`<svg width="${z}" height="${z}" viewBox="0 0 64 64">${simb[k](t,f)}</svg>`
+const ic=(k,z)=>`<svg width="${z}" height="${z}" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${D}"/><g transform="translate(3.2 3.2) scale(.9)">${simb[k](W,D)}</g></svg>`
+const T='font-family="Sora" font-weight="700" font-size="100" letter-spacing="-4"'
+document.fonts.load('700 100px Sora').then(()=>{
+ const m=document.createElementNS('http://www.w3.org/2000/svg','svg');document.body.append(m);m.innerHTML=`<text ${T}>streak</text>`
+ const x=i=>m.firstChild.getStartPositionOfChar(i).x,xt=x(1),xk=x(5),fim=xk+64;m.remove()
+ const nome={
+ E:t=>`<text ${T} fill="${t}">streak</text>`,
+ F:(t,f)=>`<text ${T} fill="${t}">strea</text><g transform="translate(${xk})"><path fill="${t}" d="M7.200,-73H23.300V0H7.200zM28.700,-25.500L42,-31.400L64,0H46z"/><path stroke="${f}" stroke-width="5" d="M23.300,-25.500V-28.700L57.200,-73H74L37.500,-25.500z"/><path fill="${G}" d="M23.300,-25.500V-28.700L57.200,-73H74L37.500,-25.500z"/><path fill="${t}" d="M7.200,-73H23.300V0H7.200z"/></g>`,
+ G:t=>`<text ${T} fill="${t}">streak</text>`+bar(xt+12.5,-108,8,33,G,4),
+ H:(t,f)=>`<g transform="translate(-10 -68) scale(1.27)">${S(t,f,11.5)}</g><g transform="translate(5)"><text ${T} fill="${t}" x="${xt}">treak</text></g>`}
+ const nm=(k,h,t,f,topo=80)=>{const l=fim+14,a=topo+6;return `<svg height="${h*a/100}" width="${h*l/100}" viewBox="0 ${-topo} ${l} ${a}">${nome[k](t,f)}</svg>`}
+ const card=(k,v,t,n='E')=>P('s',v,t,`<div class="e">${sy(k,96,W,D)}${nm(n,78,W,D)}</div><div class="l">${ic(k,72)}${ic(k,40)}${ic(k,24)}<span style="width:24px"></span>${sy(k,38,D,W)}${nm(n,32,D,W)}</div>`)
+ card('A','A. Risco','marcas de contagem que também são um halter')
+ card('B','B. S na barra','o S do nome, com a barra verde no meio')
+ card('C','C. Kettlebell','o mais direto: é de academia')
+ card('D','D. Prumo em anilhas','o peso da Prumo, fatiado')
+ const so=(k,v,t,topo)=>P('n',v,t,`<div class="e">${nm(k,104,W,D,topo)}</div><div class="l">${nm(k,46,D,W,topo)}</div>`)
+ so('E','E. Simples','minúsculas, firme')
+ so('F','F. K que sobe','o braço do k é a carga subindo')
+ so('G','G. T no fio','o t pendurado no fio da Prumo',114)
+ so('H','H. S na barra','o símbolo B é a primeira letra')
+})
+</script></html>

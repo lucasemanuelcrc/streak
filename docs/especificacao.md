@@ -1,6 +1,6 @@
 # Streak: como o app vai funcionar
 
-Proposta de como o app vai funcionar. 27/12/2026. As decisões tomadas estão no fim.
+Proposta de como o app vai funcionar. Escrita em 27/12/2026 e atualizada em 28/12/2026, na versão 0.5. As decisões tomadas estão no fim.
 
 ## 1. Regras do produto
 
@@ -9,6 +9,7 @@ Proposta de como o app vai funcionar. 27/12/2026. As decisões tomadas estão no
 3. **Funciona sem internet.** A conta é opcional e serve para backup e troca de aparelho.
 4. **Tudo interligado.** O que você faz numa tela atualiza as outras.
 5. **Histórico não muda sozinho.** Editar ou apagar um treino não altera o que já foi feito.
+6. **Uma tarefa por tela.** Cada tela responde a uma pergunta; o resto fica a um toque.
 
 ## 2. Como os apps conhecidos funcionam
 
@@ -63,36 +64,37 @@ Cada letra fica presa a dias da semana. O app **sugere** os dias conforme a divi
 
 ## 4. Telas
 
-Quatro abas: **Hoje, Treinos, Evolução, Você**.
+Três abas: **Hoje, Treinos, Evolução**. As configurações ficam na engrenagem da Hoje. Os desenhos aprovados estão em [`prototipos/`](prototipos/).
 
 ```mermaid
 flowchart LR
   Hoje --> Andamento[Treino em andamento] --> Resumo --> Evolução
   Hoje --> Livre[Treino livre] --> Andamento
-  Treinos --> Programa --> Editor[Editor do treino] --> Buscar[Buscar exercício] --> Detalhe[Detalhe do exercício]
-  Programa --> Andamento
+  Hoje --> Configurações --> Conta
+  Treinos --> Treino --> Editor[Editor do treino] --> Buscar[Buscar exercício] --> Detalhe[Detalhe do exercício]
+  Treinos --> Programa[Ajustes do programa]
+  Treino --> Andamento
   Evolução --> Historico[Histórico] --> Sessao[Treino feito]
   Evolução --> Detalhe
-  Você --> Conta
-  Você --> Ajustes
 ```
 
 | Tela | O que mostra | O que dá para fazer |
 |---|---|---|
-| Boas-vindas (uma vez) | O que é o app e o perfil (seção 5) | Preencher ou pular; começar sem conta, ou entrar |
+| Entrada e recepção (uma vez) | A logo e, depois, uma pergunta por tela (seção 5) | Responder ou pular; na etapa 4, entrar com a conta |
 | Hoje, vazia | Convite para montar | Criar programa, treino livre |
-| Hoje | Treino do dia ou descanso, semana, sequência | Começar, trocar de treino, pular |
-| Treinos | Seus programas | Criar, ativar, duplicar, arquivar |
-| Programa | As letras e os dias de cada uma | Reordenar, escolher os dias, aceitar a sugestão |
+| Hoje | Treino do dia ou descanso, e a semana em sete pontos | Começar; em "Outro treino", trocar, treinar livre ou pular |
+| Treinos | Os treinos do programa em uso | Abrir um treino, criar outro, trocar de programa |
+| Ajustes do programa | Nome e situação | Aceitar os dias sugeridos, duplicar, arquivar |
+| Treino | Os dias da semana e os exercícios | Começar, editar, trocar os dias, mudar a ordem, duplicar, apagar |
 | Editor do treino | Exercícios, séries, descanso | Juntar em bi-set, reordenar, duplicar |
 | Buscar exercício | Lista com filtro por músculo e equipamento | Escolher vários, criar o seu |
 | Detalhe do exercício | Como fazer, histórico, recorde, gráfico | Anotar, editar o que você criou |
-| Treino em andamento | Série atual, última vez, sugestão, descanso | Marcar, trocar ou incluir exercício, pausar |
-| Resumo | Duração, volume, recordes | Salvar mudanças no treino, anotar |
-| Evolução | Carga por exercício, séries por músculo, semanas | Mudar período |
-| Histórico | Calendário dos treinos | Abrir, corrigir, apagar |
+| Treino em andamento | O exercício, a série atual, carga e repetições, última vez ou descanso | Marcar a série; nos três pontos, trocar ou incluir exercício, tipo da série, desfazer, terminar |
+| Resumo | Duração, carga total, séries, recordes | Salvar mudanças no treino, anotar |
+| Evolução | A linha de um exercício | Trocar de exercício, abrir o recorde, o histórico e os músculos da semana |
+| Histórico | Semanas seguidas e calendário dos treinos | Abrir, corrigir, apagar, comparar períodos |
 | Água (etapa 5) | Meta, quanto já bebeu, últimos 7 dias | Somar copos, desfazer, mudar a meta, ligar lembretes |
-| Você | Perfil e ajustes | Conta, backup, exportar, importar, kg ou lb, descanso padrão, apagar tudo |
+| Configurações | Perfil, treino e dados, em lista | Mudar o perfil e o descanso padrão, exportar; depois, conta, backup, importar, kg ou lb e apagar tudo |
 
 **Mais adiante:** medidas e fotos do corpo, calculadora de anilhas, de aquecimento e de carga máxima.
 
@@ -104,7 +106,7 @@ Ao **terminar um treino**, de uma vez só: entra no histórico, atualiza Hoje, m
 
 ### Perfil
 
-Perguntado na primeira abertura, em passos curtos. Tudo pode ser pulado e mudado depois em **Você**. O perfil não cria treino sozinho.
+Perguntado na primeira abertura, em passos curtos. Tudo pode ser pulado e mudado depois em **Configurações**. O perfil não cria treino sozinho.
 
 | Pergunta | Opções | Serve para |
 |---|---|---|
@@ -119,7 +121,7 @@ O app **pergunta** o tipo de corpo em vez de deduzir: o IMC (peso dividido pela 
 - **Meta do dia:** peso × 35 ml. Com 70 kg, cerca de 2,5 L. Dá para trocar pelo valor que você quiser.
 - **Dia de treino:** somar 500 ml (ajustável).
 - **Registro:** um toque em copo (250 ml) ou garrafa (500 ml), com opção de desfazer. Zera a cada dia.
-- **Na tela Hoje:** um cartão com quanto falta.
+- **Onde fica:** a decidir com um desenho antes, sem encher a Hoje.
 - **Lembretes:** opcionais; a permissão só é pedida quando você ligar.
 
 Os 35 ml por kg são uma regra prática, não uma diretriz oficial: a busca indicou que o parecer europeu (EFSA, 2010) fala em 25 a 35 ml por kg, mas não consegui abrir o documento. Os 500 ml do treino também não têm fonte oficial conferida. O app deve dizer que é uma estimativa e que quem tem problema de rim ou coração segue o médico.
@@ -177,11 +179,11 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | 4. Conta | Login, sincronização, importar e exportar |
 | 5. Extras | Água, medidas, calculadoras, Health Connect |
 
-**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
+**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** A 0.5 refez as telas a partir dos desenhos, trocou a aba Você pela recepção e pelas configurações e trouxe a logo nova. As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
 
 **Da seção 3, ainda não feito:** atalhos de montagem (pirâmide, GVT, FST-7), cadência, esforço e anotação.
 
-**Da seção 4, ainda não feito:** como fazer o exercício (com as ilustrações), importar, kg ou lb, descanso padrão e apagar tudo. O peso guarda só o valor atual; a evolução dele entra com as medidas (etapa 5).
+**Da seção 4, ainda não feito:** como fazer o exercício (com as ilustrações), importar, kg ou lb e apagar tudo. O peso guarda só o valor atual; a evolução dele entra com as medidas (etapa 5).
 
 **Movimento:** a barra, a troca de telas e os botões já são animados, sempre em menos de 0,3 segundo. Ficou para depois:
 
@@ -192,7 +194,7 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 
 **Já existia na 0.1:** começar vazio, montar treinos simples, registrar séries, sugestão de carga, descanso de 90 s com o app aberto, gráfico por exercício, sequência e exportação.
 
-## 8. Decisões (27/12/2026)
+## 8. Decisões (27 e 28/12/2026)
 
 | Tema | Decidido |
 |---|---|
@@ -204,6 +206,9 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | Imagens | Ilustrações próprias no estilo da Prumo |
 | Conta e backup | Firebase |
 | Perfil | Na primeira abertura, curto e com botão de pular |
+| Telas | Minimalistas: uma tarefa por tela, com o resto a um toque. Desenho em imagem antes de programar |
+| Entrada | Login com Google quando a conta existir, com "Continuar sem conta" |
+| Logo | O S com a barra verde, no ícone e na primeira letra do nome |
 | Falta num dia | O app oferece o treino depois, sem mudar os dias |
 
 ## Fontes

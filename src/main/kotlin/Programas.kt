@@ -1,30 +1,33 @@
 package app.streak
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
@@ -37,42 +40,75 @@ private fun nomeDoDia(dia: Int) = DayOfWeek.of(dia).getDisplayName(TextStyle.FUL
 fun Campo(valor: String, rotulo: String, teclado: KeyboardType = KeyboardType.Text, limite: Int = 40, mudar: (String) -> Unit) =
     OutlinedTextField(
         valor, { mudar(it.take(limite)) }, Modifier.fillMaxWidth(), label = { Texto(rotulo, 13, cor = LocalCores.current.fraca) },
-        keyboardOptions = KeyboardOptions(keyboardType = teclado), singleLine = limite <= 40,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, keyboardType = teclado), singleLine = limite <= 40,
     )
 
-@Composable
-fun Programas(e: Estado, abrir: (Programa) -> Unit, novo: () -> Unit, mudar: (Estado) -> Unit) = Pagina {
-    fun trocar(p: Programa) = mudar(e.copy(programas = e.programas.map { if (it.id == p.id) p else it }))
-    var verArquivados by rememberSaveable { mutableStateOf(false) }
-    var apagando by remember { mutableStateOf<Programa?>(null) }
-    val (arquivados, vivos) = e.programas.partition { it.arquivado }
+/** "segunda e quinta", ou "hoje". */
+private fun quando(t: Treino, hoje: LocalDate): String {
+    if (t.cai(hoje)) return "hoje"
+    val dias = (1..7).filter { t.dias and bit(it) != 0 }.map { nomeDoDia(it).removeSuffix("-feira") }
+    return if (dias.size < 2) dias.firstOrNull() ?: "sem dia" else dias.dropLast(1).joinToString() + " e " + dias.last()
+}
 
-    Titulo("Meus programas")
-    if (vivos.isEmpty()) Texto("Um programa junta os seus treinos (A, B, C…) e os dias de cada um.", cor = LocalCores.current.fraca)
-    vivos.sortedByDescending { it.ativo }.forEach { p ->
-        Cartao(destaque = p.ativo, aoTocar = { abrir(p) }) {
-            Etiqueta(p.divisao.nome + if (p.ativo) " · ativo" else "")
-            Texto(p.nome, 17, FontWeight.SemiBold)
-            Texto(e.treinosDe(p.id).joinToString("\n") { it.nome }, 13, cor = LocalCores.current.fraca)
-            Fileira {
-                Pilula("Abrir") { abrir(p) }
-                if (!p.ativo) Pilula("Ativar") { mudar(e.copy(programas = ativar(e.programas, p.id, LocalDate.now()))) }
-                Pilula("Duplicar") {
-                    val copia = p.copy(id = novoId(), nome = p.nome + " (cópia)", ativo = false)
-                    mudar(e.copy(programas = e.programas + copia, treinos = e.treinos + e.treinosDe(p.id).map { it.copy(id = novoId(), programa = copia.id) }))
+/** Os treinos do programa em uso. O nome do programa, no alto, troca de programa e abre os ajustes dele. */
+@Composable
+fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () -> Unit, mudar: (Estado) -> Unit) = Pagina {
+    val c = LocalCores.current
+    val hoje = LocalDate.now()
+    var escolhendo by remember { mutableStateOf(false) }
+    var arquivados by remember { mutableStateOf(false) }
+    var apagando by remember { mutableStateOf<Programa?>(null) }
+    val programa = e.ativo
+
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Titulo("Treinos")
+        Box(Modifier.weight(1f), Alignment.CenterEnd) { if (programa != null) Seletor(programa.nome) { escolhendo = true } }
+    }
+    if (programa == null) {
+        Texto(if (e.programas.isEmpty()) "Um programa junta os seus treinos e os dias de cada um." else "Nenhum programa em uso.", 16, cor = c.fraca)
+        Spacer(Modifier.height(8.dp))
+        if (e.programas.isEmpty()) Botao("Criar programa", aoTocar = novo) else Botao("Escolher programa") { escolhendo = true }
+    } else {
+        val treinos = e.treinosDe(programa.id)
+        treinos.forEach { t ->
+            val deHoje = t.cai(hoje)
+            val forma = RoundedCornerShape(24.dp)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 116.dp).background(c.cartao, forma).border(if (deHoje) 2.dp else 1.dp, if (deHoje) LASER else c.borda, forma)
+                    .clip(forma).clickable(role = Role.Button) { abrir(t) }.padding(horizontal = 22.dp, vertical = 16.dp),
+                Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
+            ) {
+                Texto(t.letra(), 46, FontWeight.SemiBold, if (deHoje) c.tinta else c.fraca.copy(alpha = 0.45f), Modifier.widthIn(min = 40.dp))
+                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                    Texto(t.titulo(e.catalogo), 18, FontWeight.SemiBold)
+                    Texto(quando(t, hoje), 14, cor = if (deHoje) c.verde else c.fraca)
                 }
-                Pilula("Arquivar") { trocar(p.copy(arquivado = true, ativo = false)) }
+                Image(painterResource(R.drawable.seta), null, colorFilter = ColorFilter.tint(c.fraca))
             }
         }
+        Toque("+ Novo treino") {
+            val ordem = (treinos.maxOfOrNull { it.ordem } ?: -1) + 1
+            val t = Treino(novoId(), programa.id, ('A' + ordem % 26).toString(), ordem)
+            mudar(e.copy(treinos = e.treinos + t))
+            abrir(t)
+        }
     }
-    Botao("Novo programa", aoTocar = novo)
-    if (arquivados.isNotEmpty()) Pilula("Arquivados (${arquivados.size})", Modifier.fillMaxWidth(), marcada = verArquivados) { verArquivados = !verArquivados }
-    if (verArquivados) arquivados.forEach { p ->
-        Cartao {
-            Texto(p.nome, 17, FontWeight.SemiBold)
+
+    if (escolhendo) Folha({ escolhendo = false }) { escolher ->
+        val (guardados, vivos) = e.programas.partition { it.arquivado }
+        vivos.forEach { p ->
+            Linha(p.nome, if (p.ativo) "em uso" else "", seta = false) { escolher { if (!p.ativo) mudar(e.copy(programas = ativar(e.programas, p.id, hoje))) } }
+        }
+        if (programa != null) Linha("Ajustes do programa") { escolher(ajustar) }
+        Linha("Novo programa") { escolher(novo) }
+        if (guardados.isNotEmpty()) Linha("Arquivados", "${guardados.size}") { escolher { arquivados = true } }
+    }
+    if (arquivados) Folha({ arquivados = false }) { escolher ->
+        e.programas.filter { it.arquivado }.forEach { p ->
+            Texto(p.nome, 16, FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
             Fileira {
-                Pilula("Desarquivar") { trocar(p.copy(arquivado = false)) }
-                Pilula("Apagar") { apagando = p }
+                Pilula("Desarquivar") { escolher { mudar(e.copy(programas = e.programas.map { if (it.id == p.id) p.copy(arquivado = false) else it })) } }
+                Pilula("Apagar") { escolher { apagando = p } }
             }
         }
     }
@@ -85,10 +121,9 @@ fun Programas(e: Estado, abrir: (Programa) -> Unit, novo: () -> Unit, mudar: (Es
 
 @Composable
 fun NovoPrograma(voltar: () -> Unit, criar: (Divisao, String) -> Unit) = Pagina {
-    BackHandler(onBack = voltar)
     var divisao by rememberSaveable { mutableStateOf(Divisao.ABC) }
     var nome by rememberSaveable { mutableStateOf("") }
-    Titulo("Novo programa")
+    Cabecalho("Novo programa", voltar)
     Texto("Como você divide a semana? Os treinos nascem vazios e os dias são só uma sugestão.", cor = LocalCores.current.fraca)
     Fileira { Divisao.entries.forEach { Pilula(it.nome, marcada = it == divisao) { divisao = it } } }
     Cartao {
@@ -101,61 +136,86 @@ fun NovoPrograma(voltar: () -> Unit, criar: (Divisao, String) -> Unit) = Pagina 
     }
     Campo(nome, "Nome do programa (opcional)") { nome = it }
     Botao("Criar programa") { criar(divisao, nome.trim().ifEmpty { "Meu ${divisao.nome}" }) }
-    Pilula("Voltar", Modifier.fillMaxWidth(), aoTocar = voltar)
 }
 
 @Composable
-fun TelaPrograma(e: Estado, p: Programa, mudar: (Estado) -> Unit, editar: (Treino) -> Unit, comecar: (Treino) -> Unit, voltar: () -> Unit) = Pagina {
-    BackHandler(onBack = voltar)
-    val treinos = e.treinosDe(p.id)
-    fun ordenar(novos: List<Treino>) {
-        val ordenados = novos.mapIndexed { i, t -> t.copy(ordem = i) }
-        mudar(e.copy(treinos = e.treinos.filter { it.programa != p.id } + ordenados))
-    }
+fun TelaPrograma(e: Estado, p: Programa, mudar: (Estado) -> Unit, voltar: () -> Unit) = Pagina {
+    fun trocar(novo: Programa) = mudar(e.copy(programas = e.programas.map { if (it.id == p.id) novo else it }))
     var nome by rememberSaveable { mutableStateOf(p.nome) }
-
-    Etiqueta(p.divisao.nome + if (p.ativo) " · ativo" else "")
-    Titulo(p.nome)
-    Campo(nome, "Nome do programa") {
-        nome = it
-        if (it.isNotBlank()) mudar(e.copy(programas = e.programas.map { x -> if (x.id == p.id) x.copy(nome = it.trim()) else x }))
+    Cabecalho("Programa", voltar)
+    Texto("Divisão ${p.divisao.nome}", cor = LocalCores.current.fraca)
+    Campo(nome, "Nome do programa") { nome = it; if (it.isNotBlank()) trocar(p.copy(nome = it.trim())) }
+    Column {
+        if (p.divisao != Divisao.LIVRE) Linha("Usar os dias sugeridos", seta = false) {
+            val dias = e.treinosDe(p.id).mapIndexed { i, t -> t.id to bits(p.divisao.dias.getOrElse(i) { emptyList() }) }.toMap()
+            mudar(e.copy(treinos = e.treinos.map { t -> dias[t.id]?.let { t.copy(dias = it) } ?: t }))
+            voltar()
+        }
+        Linha("Duplicar programa", seta = false) {
+            val copia = p.copy(id = novoId(), nome = p.nome + " (cópia)", ativo = false)
+            mudar(e.copy(programas = e.programas + copia, treinos = e.treinos + e.treinosDe(p.id).map { it.copy(id = novoId(), programa = copia.id) }))
+            voltar()
+        }
+        Linha("Arquivar programa", seta = false) { trocar(p.copy(arquivado = true, ativo = false)); voltar() }
     }
-    treinos.forEachIndexed { i, t ->
-        Cartao {
-            Texto(t.nome, 17, FontWeight.SemiBold)
-            Texto(blocos(t.itens).joinToString { b -> b.joinToString(" + ") { e.nomeDe(it.exercicio) } }.ifEmpty { "Sem exercícios ainda." }, 13, cor = LocalCores.current.fraca)
-            Row(Modifier.fillMaxWidth()) {
-                (1..7).forEach { dia ->
-                    val ligado = t.dias and bit(dia) != 0
-                    Box(
-                        Modifier.weight(1f).height(48.dp).clip(CircleShape)
-                            .toggleable(ligado, role = Role.Checkbox) { mudar(e.copy(treinos = alternarDia(e.treinos, t.id, dia))) }
-                            .semantics { contentDescription = nomeDoDia(dia) },
-                        Alignment.Center,
-                    ) {
-                        Box(Modifier.size(36.dp).background(if (ligado) LASER else Color.Transparent, CircleShape).border(1.dp, if (ligado) LASER else LocalCores.current.borda, CircleShape), Alignment.Center) {
-                            Texto("STQQSSD"[dia - 1].toString(), 13, FontWeight.SemiBold, if (ligado) CLARO.tinta else LocalCores.current.fraca)
-                        }
-                    }
+}
+
+/** Um treino por dentro: os dias, os exercícios e o botão de começar. */
+@Composable
+fun TelaTreino(e: Estado, t: Treino, mudar: (Estado) -> Unit, comecar: () -> Unit, editar: () -> Unit, abrirExercicio: (String) -> Unit, voltar: () -> Unit) = Column(Modifier.fillMaxSize()) {
+    var menu by remember { mutableStateOf(false) }
+    var apagando by remember { mutableStateOf(false) }
+    val irmaos = e.treinosDe(t.programa)
+    val i = irmaos.indexOf(t)
+    fun mover(para: Int) {
+        val ordem = irmaos.mover(i, para).mapIndexed { n, x -> x.id to n }.toMap()
+        mudar(e.copy(treinos = e.treinos.map { x -> ordem[x.id]?.let { x.copy(ordem = it) } ?: x }))
+    }
+
+    Box(Modifier.weight(1f)) {
+        Pagina {
+            Cabecalho(t.titulo(e.catalogo), voltar) { Icone(R.drawable.mais, "Mais opções", Modifier.offset(x = 12.dp)) { menu = true } }
+            Texto(resumo(t), 16, cor = LocalCores.current.fraca)
+            Dias(t) { dia -> mudar(e.copy(treinos = alternarDia(e.treinos, t.id, dia))) }
+            Column {
+                blocos(t.itens).forEach { bloco ->
+                    if (bloco.size > 1) { Spacer(Modifier.height(12.dp)); Etiqueta(nomeDoBloco(bloco.size)) }
+                    bloco.forEach { Linha(e.nomeDe(it.exercicio), "${it.principais} × ${it.min}–${it.max}") { abrirExercicio(it.exercicio) } }
                 }
-            }
-            Fileira {
-                Pilula("Editar") { editar(t) }
-                if (t.itens.isNotEmpty()) Pilula("Começar") { comecar(t) }
-                Pilula("Duplicar") { mudar(e.copy(treinos = e.treinos + t.copy(id = novoId(), nome = t.nome + " (cópia)", ordem = treinos.size, dias = 0))) }
-                if (i > 0) Pilula("↑", Modifier.semantics { contentDescription = "Subir ${t.nome}" }) { ordenar(treinos.mover(i, i - 1)) }
-                if (i < treinos.lastIndex) Pilula("↓", Modifier.semantics { contentDescription = "Descer ${t.nome}" }) { ordenar(treinos.mover(i, i + 1)) }
             }
         }
     }
-    Pilula("+ Treino", Modifier.fillMaxWidth()) {
-        mudar(e.copy(treinos = e.treinos + Treino(novoId(), p.id, "Treino ${treinos.size + 1}", treinos.size)))
+    Column(Modifier.padding(horizontal = 24.dp)) {
+        if (t.itens.isEmpty()) { Botao("Adicionar exercícios", aoTocar = editar); Spacer(Modifier.height(24.dp)) }
+        else { Botao("Começar", aoTocar = comecar); Toque("Editar", aoTocar = editar) }
     }
-    if (p.divisao != Divisao.LIVRE) Pilula("Usar os dias sugeridos", Modifier.fillMaxWidth()) {
-        ordenar(treinos.mapIndexed { i, t -> t.copy(dias = bits(p.divisao.dias.getOrElse(i) { emptyList() })) })
+
+    if (menu) Folha({ menu = false }) { escolher ->
+        if (i > 0) Linha("Subir na lista", seta = false) { escolher { mover(i - 1) } }
+        if (i < irmaos.lastIndex) Linha("Descer na lista", seta = false) { escolher { mover(i + 1) } }
+        Linha("Duplicar treino", seta = false) {
+            escolher { mudar(e.copy(treinos = e.treinos + t.copy(id = novoId(), nome = t.nome + " (cópia)", ordem = irmaos.maxOf { it.ordem } + 1, dias = 0))); voltar() }
+        }
+        Linha("Apagar treino", seta = false) { escolher { apagando = true } }
     }
-    if (!p.ativo) Botao("Ativar programa") { mudar(e.copy(programas = ativar(e.programas, p.id, LocalDate.now()))) }
-    Pilula("Voltar", Modifier.fillMaxWidth(), aoTocar = voltar)
+    if (apagando) Confirmar("Apagar “${t.titulo(e.catalogo)}”? O histórico continua.", "Apagar", { apagando = false }) { mudar(e.copy(treinos = e.treinos - t)); voltar() }
+}
+
+/** Os dias do treino. Cada dia é de um treino só: ligar aqui desliga no outro. */
+@Composable
+private fun Dias(t: Treino, alternar: (Int) -> Unit) = Row(Modifier.fillMaxWidth()) {
+    val c = LocalCores.current
+    (1..7).forEach { dia ->
+        val ligado = t.dias and bit(dia) != 0
+        Box(
+            Modifier.weight(1f).height(48.dp).clip(CircleShape).toggleable(ligado, role = Role.Checkbox) { alternar(dia) }.semantics { contentDescription = nomeDoDia(dia) },
+            Alignment.Center,
+        ) {
+            Box(Modifier.size(36.dp).background(if (ligado) LASER else Color.Transparent, CircleShape).border(1.dp, if (ligado) LASER else c.borda, CircleShape), Alignment.Center) {
+                Texto("STQQSSD"[dia - 1].toString(), 13, FontWeight.SemiBold, if (ligado) CLARO.tinta else c.fraca)
+            }
+        }
+    }
 }
 
 @Composable
@@ -169,32 +229,21 @@ fun Passo(rotulo: String, valor: String, menos: () -> Unit, mais: () -> Unit) =
 
 /** Escolha do tipo de uma série, com a explicação de cada um. [emenda]: há uma série antes para continuar. */
 @Composable
-fun EscolherTipo(atual: Tipo, emenda: Boolean, aoFechar: () -> Unit, aoEscolher: (Tipo) -> Unit) = AlertDialog(
-    onDismissRequest = aoFechar,
-    text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            Tipo.entries.filter { emenda || !it.emenda }.forEach {
-                Cartao(destaque = it == atual, aoTocar = { aoFechar(); aoEscolher(it) }) {
-                    Texto((if (it == atual) "✓ " else "") + it.nome, peso = FontWeight.SemiBold)
-                    Texto(it.dica, 13, cor = LocalCores.current.fraca)
-                }
-            }
-        }
-    },
-    confirmButton = { TextButton(aoFechar) { Texto("Cancelar", cor = LocalCores.current.fraca) } },
-)
+fun EscolherTipo(atual: Tipo, emenda: Boolean, aoFechar: () -> Unit, aoEscolher: (Tipo) -> Unit) = Folha(aoFechar) { escolher ->
+    Tipo.entries.filter { emenda || !it.emenda }.forEach { Linha(it.nome, detalhe = it.dica, seta = false, marcada = it == atual) { escolher { aoEscolher(it) } } }
+}
 
 /** Se a série [n] pode emendar na anterior. */
 fun Item.podeEmendar(n: Int) = n > 0 && tipos.getOrNull(n - 1) != Tipo.AQUECIMENTO
 
 @Composable
-fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, apagar: () -> Unit, criar: (Exercicio) -> Unit, detalhe: @Composable (String, () -> Unit) -> Unit, voltar: () -> Unit) {
+fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exercicio) -> Unit, detalhe: @Composable (String, () -> Unit) -> Unit, voltar: () -> Unit) {
     // shortcut: rascunho não sobrevive ao Android recriar a tela; guardar no estado se incomodar.
     var nome by remember { mutableStateOf(original.nome) }
     var itens by remember { mutableStateOf(original.itens) }
-    var buscando by remember { mutableStateOf(false) }
-    var apagando by remember { mutableStateOf(false) }
-
+    // Treino ainda vazio: vai direto escolher os exercícios.
+    var buscando by remember { mutableStateOf(original.itens.isEmpty()) }
+    var saindo by remember { mutableStateOf(false) }
     var vendo by remember { mutableStateOf<String?>(null) }
     var tipoDe by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -203,9 +252,10 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, apagar: () -> 
         buscando = false
     }
     vendo?.let { return detalhe(it) { vendo = null } }
+    val mudou = nome.trim() != original.nome || itens != original.itens
     Pagina {
-        BackHandler(onBack = voltar)
-        Titulo("Editar treino")
+        Cabecalho("Editar treino", { if (mudou) saindo = true else voltar() })
+        if (saindo) Confirmar("Sair sem salvar o que você mudou?", "Sair", { saindo = false }, voltar)
         Campo(nome, "Nome do treino") { nome = it }
         itens.forEachIndexed { i, item ->
             fun trocar(n: Item) { itens = itens.mapIndexed { j, x -> if (j == i) n else x } }
@@ -240,15 +290,12 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, apagar: () -> 
         }
         Pilula("Adicionar exercícios", Modifier.fillMaxWidth()) { buscando = true }
         Botao("Salvar", ativo = nome.isNotBlank()) { salvar(original.copy(nome = nome.trim(), itens = itens)) }
-        Pilula("Voltar sem salvar", Modifier.fillMaxWidth(), aoTocar = voltar)
-        Pilula("Apagar treino", Modifier.fillMaxWidth()) { apagando = true }
-        if (apagando) Confirmar("Apagar “${original.nome}”? O histórico continua.", "Apagar", { apagando = false }, apagar)
     }
 }
 
 @Composable
 fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: () -> Unit, adicionar: (List<String>) -> Unit) = Column {
-    BackHandler(onBack = voltar)
+    BackHandler(onBack = voltar) // aqui, porque o cabeçalho sai da lista ao rolar
     var texto by rememberSaveable { mutableStateOf("") }
     var musculo by rememberSaveable { mutableStateOf<Musculo?>(null) }
     var equipamento by rememberSaveable { mutableStateOf<Equipamento?>(null) }
@@ -259,11 +306,11 @@ fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: (
         val achados = remember(e.proprios, jaTem, musculo, equipamento, novo) {
             e.catalogo.filter { it.id !in jaTem && (musculo == null || it.musculo == musculo) && (equipamento == null || it.equipamento == equipamento) && semAcento(novo) in semAcento(it.nome) }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Titulo("Exercícios") }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
+            item { Cabecalho("Exercícios", voltar) }
             item { Campo(texto, "Buscar ou criar") { texto = it } }
             item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.padding(vertical = 10.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
                     Musculo.entries.forEach { Pilula(it.nome, marcada = it == musculo) { musculo = if (it == musculo) null else it } }
                 }
             }
@@ -276,8 +323,8 @@ fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: (
             val m = musculo
             val q = equipamento
             if (novo.isNotEmpty() && e.catalogo.none { semAcento(it.nome) == semAcento(novo) }) item {
-                if (m == null || q == null) Texto("Para criar “$novo”, marque o músculo e o equipamento acima.", 13, cor = LocalCores.current.fraca)
-                else Pilula("Criar “$novo”", Modifier.fillMaxWidth()) {
+                if (m == null || q == null) Texto("Para criar “$novo”, marque o músculo e o equipamento acima.", 13, cor = LocalCores.current.fraca, modifier = Modifier.padding(top = 12.dp))
+                else Pilula("Criar “$novo”", Modifier.fillMaxWidth().padding(top = 12.dp)) {
                     val x = Exercicio(novo, m, if (q == Equipamento.CORPO) 0.0 else 2.5, q, "u${novoId()}")
                     criar(x)
                     marcados = marcados + x.id
@@ -286,11 +333,10 @@ fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: (
             }
             items(achados) {
                 val marcado = it.id in marcados
-                Pilula((if (marcado) "✓ " else "") + it.nome, Modifier.fillMaxWidth(), marcada = marcado) { marcados = if (marcado) marcados - it.id else marcados + it.id }
+                Linha(it.nome, seta = false, marcada = marcado) { marcados = if (marcado) marcados - it.id else marcados + it.id }
             }
-            item { Pilula("Voltar", Modifier.fillMaxWidth(), aoTocar = voltar) }
         }
     }
     // Fixo embaixo: a lista é longa e o botão não pode sumir ao rolar.
-    if (marcados.isNotEmpty()) Botao("Adicionar ${marcados.size}", Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) { adicionar(marcados) }
+    if (marcados.isNotEmpty()) Botao("Adicionar ${marcados.size}", Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) { adicionar(marcados) }
 }

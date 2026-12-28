@@ -3,6 +3,7 @@ package app.streak
 import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.random.Random
 
@@ -218,16 +219,16 @@ fun ultimaVez(sessoes: List<Sessao>, exercicio: String): List<Serie> =
 
 /** Progressão dupla: primeiro sobem as repetições; batido o topo em todas as séries, sobe a carga. */
 fun sugerir(item: Item, salto: Double, anterior: List<Serie>): Sugestao {
-    if (anterior.isEmpty()) return Sugestao(0.0, item.min, if (salto > 0) "Primeira vez: escolha uma carga com que sobrem 2 ou 3 repetições." else "Primeira vez: pare quando ainda sobrarem 2 ou 3 repetições.")
+    if (anterior.isEmpty()) return Sugestao(0.0, item.min, if (salto > 0) "Primeira vez: use uma carga que deixe 2 ou 3 repetições de sobra" else "Primeira vez: pare com 2 ou 3 repetições de sobra")
     val kg = anterior.maxOf { it.kg }
     val naCarga = anterior.filter { it.kg == kg }
     val menor = naCarga.minOf { it.reps }
     val lista = naCarga.joinToString { it.reps.toString() }
-    val resumo = if (kg > 0) "Última vez: ${num(kg)} kg × $lista." else "Última vez: $lista repetições."
+    val resumo = if (kg > 0) "Última vez: ${num(kg)} kg × $lista" else "Última vez: $lista repetições"
     return when {
         naCarga.size >= item.principais && menor >= item.max && salto > 0 ->
-            Sugestao(kg + salto, item.min, "$resumo Bateu o topo, então hoje sobe ${num(salto)} kg.")
-        else -> Sugestao(kg, (menor + 1).coerceIn(item.min, maxOf(item.max, menor)), "$resumo Hoje tente mais uma repetição.")
+            Sugestao(kg + salto, item.min, "$resumo. Hoje sobe ${num(salto)} kg")
+        else -> Sugestao(kg, (menor + 1).coerceIn(item.min, maxOf(item.max, menor)), resumo)
     }
 }
 
@@ -241,6 +242,55 @@ fun sequencia(dias: Collection<LocalDate>, hoje: LocalDate): Int {
     var n = 0
     while (s in semanas) { n++; s = s.minusWeeks(1) }
     return n
+}
+
+// shortcut: estimativa fixa, com 40 s por série e 1 min para trocar de aparelho; usar a duração dos últimos treinos se ela errar muito.
+fun minutos(itens: List<Item>): Int {
+    val segundos = blocos(itens).sumOf { b -> 60 + b.sumOf { it.tipos.size * 40 } + b.maxOf { i -> i.tipos.count { !it.emenda } } * b.last().descanso }
+    return maxOf(5, Math.round(segundos / 300f) * 5)
+}
+
+/** O que a linha do exercício diz, em uma frase. */
+fun frase(pontos: List<Pair<LocalDate, Double>>, unidade: String): String {
+    if (pontos.size < 2) return "Faça de novo para ver a sua linha"
+    val semanas = maxOf(1, Math.round(ChronoUnit.DAYS.between(pontos.first().first, pontos.last().first) / 7f))
+    val tempo = if (semanas == 1) "1 semana" else "$semanas semanas"
+    val mudou = pontos.last().second - pontos.first().second
+    val quanto = num(kotlin.math.abs(mudou)) + " " + if (unidade != "kg" && kotlin.math.abs(mudou) == 1.0) "repetição" else unidade
+    return when { mudou > 0 -> "Subiu $quanto em $tempo"; mudou < 0 -> "Desceu $quanto em $tempo"; else -> "Igual há $tempo" }
+}
+
+private val LETRA = Regex("([A-Z])(?:\\s*[·:–-]\\s*(.+))?")
+
+/** A letra do treino: a do começo do nome ("A · Peito") ou, sem ela, a da posição no programa. */
+fun Treino.letra() = LETRA.matchEntire(nome)?.groupValues?.get(1) ?: ('A' + ordem % 26).toString()
+
+/** O nome sem a letra. Se o nome é só a letra, diz os músculos que o treino mais trabalha. */
+fun Treino.titulo(catalogo: List<Exercicio>): String {
+    val partes = LETRA.matchEntire(nome)?.groupValues ?: return nome
+    if (partes[2].isNotEmpty()) return partes[2]
+    val de = catalogo.associate { it.id to it.musculo.nome.lowercase() }
+    val musculos = itens.mapNotNull { de[it.exercicio] }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(3).map { it.key }
+    return when (musculos.size) {
+        0 -> "Treino ${partes[1]}"
+        1 -> musculos[0]
+        else -> musculos.dropLast(1).joinToString() + " e " + musculos.last()
+    }.replaceFirstChar { it.uppercase() }
+}
+
+/** O nome que vai para o histórico: "A" sozinho não diria nada meses depois. */
+fun Treino.nomeCompleto(catalogo: List<Exercicio>) = if (LETRA.matchEntire(nome)?.groupValues?.get(2) == "" && itens.isNotEmpty()) "$nome · ${titulo(catalogo)}" else nome
+
+enum class Situacao { TREINO, ATRASADO, FEITO, PULADO, DESCANSO }
+
+/** O que a tela Hoje mostra. O treino é o de fazer agora ou, nas outras situações, o próximo da agenda; o dia é o dele. */
+fun situacao(treinos: List<Treino>, sessoes: List<Sessao>, programa: Programa, hoje: LocalDate): Pair<Situacao, Pair<Treino, LocalDate>?> {
+    val doDia = treinos.find { it.cai(hoje) }
+    val proximo = (1L..7L).map { hoje.plusDays(it) }.firstNotNullOfOrNull { d -> treinos.find { it.cai(d) }?.let { it to d } }
+    if (sessoes.any { it.dia == hoje }) return Situacao.FEITO to proximo
+    if (doDia != null && hoje !in programa.pulados) return Situacao.TREINO to (doDia to hoje)
+    pendente(treinos, sessoes, programa, hoje)?.let { return Situacao.ATRASADO to it }
+    return (if (doDia != null) Situacao.PULADO else Situacao.DESCANSO) to proximo
 }
 
 fun seriesPorMusculo(sessoes: List<Sessao>, catalogo: List<Exercicio>, hoje: LocalDate): Map<Musculo, Int> {

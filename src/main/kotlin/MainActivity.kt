@@ -32,15 +32,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
-private val ABAS = listOf("Hoje", "Treinos", "Evolução", "Você")
+private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, VOCE, NOVO_PROGRAMA, PROGRAMA, EDITOR, HISTORICO, SESSAO, EXERCICIO, TREINANDO, RESUMO }
-private val NAS_ABAS = Onde.HOJE..Onde.VOCE
+private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
 private class Tela(
-    val onde: Onde, val estado: Estado, val andamento: Andamento?, val feito: Sessao?, val treino: Treino?, val programa: Programa?,
+    val onde: Onde, val estado: Estado, val andamento: Andamento?, val feito: Sessao?, val treino: Treino?,
     val sessao: Sessao?, val exercicio: String?, val itensFeitos: String,
 )
 
@@ -48,8 +48,8 @@ private class Tela(
 private val PRONTO = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /** Uma tela esmaece enquanto a outra entra deslizando de leve, no sentido da navegação. */
-private fun passagem(de: Onde, para: Onde): ContentTransform {
-    val lado = if (para > de) 1 else -1
+fun passagem(avanca: Boolean): ContentTransform {
+    val lado = if (avanca) 1 else -1
     return ContentTransform(
         fadeIn(tween(150)) + slideInHorizontally(tween(220, easing = PRONTO)) { lado * it / 8 },
         fadeOut(tween(60)) + slideOutHorizontally(tween(220, easing = PRONTO)) { -lado * it / 8 },
@@ -91,21 +91,20 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var aba by rememberSaveable { mutableIntStateOf(0) }
-            var criandoPrograma by rememberSaveable { mutableStateOf(false) }
-            var programaAberto by rememberSaveable { mutableStateOf<Long?>(null) }
+            // A página aberta por cima da aba, entre as que não dependem de um item.
+            var pagina by rememberSaveable { mutableStateOf<Onde?>(null) }
             var treinoAberto by rememberSaveable { mutableStateOf<Long?>(null) }
+            var editando by rememberSaveable { mutableStateOf(false) }
             var resumoDe by rememberSaveable { mutableStateOf<Long?>(null) }
             // Como os exercícios terminaram, para oferecer salvar no treino. Texto, para sobreviver à recriação da tela.
             var itensFeitos by rememberSaveable { mutableStateOf("") }
-            var noHistorico by rememberSaveable { mutableStateOf(false) }
             var mes by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
             var sessaoAberta by rememberSaveable { mutableStateOf<Long?>(null) }
             var exercicioAberto by rememberSaveable { mutableStateOf<String?>(null) }
-            var chegando by rememberSaveable { mutableStateOf(estado.perfil == null && estado.programas.isEmpty() && estado.sessoes.isEmpty() && estado.andamento == null) }
+            var chegando by rememberSaveable { mutableStateOf(estado.perfil == null && estado.andamento == null) }
             val andamento = estado.andamento
             val sessao = estado.sessoes.find { it.id == sessaoAberta }
             val feito = estado.sessoes.find { it.id == resumoDe }
-            val programa = estado.programas.find { it.id == programaAberto }
             val treino = estado.treinos.find { it.id == treinoAberto }
             val treinando = andamento != null
             LaunchedEffect(treinando) {
@@ -113,7 +112,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(barras, barras)
             }
 
-            fun comecar(t: Treino?) = mudar(estado.copy(andamento = Andamento(t?.id, t?.nome ?: "Treino livre", LocalDate.now(), System.currentTimeMillis(), t?.itens.orEmpty())))
+            fun comecar(t: Treino?) = mudar(estado.copy(andamento = Andamento(t?.id, t?.nomeCompleto(estado.catalogo) ?: "Treino livre", LocalDate.now(), System.currentTimeMillis(), t?.itens.orEmpty())))
             fun criar(x: Exercicio) = mudar(estado.copy(proprios = estado.proprios + x))
 
             fun mudarPerfil(p: Perfil) = mudar(estado.copy(perfil = p))
@@ -125,19 +124,17 @@ class MainActivity : ComponentActivity() {
                 chegando -> Onde.BOAS_VINDAS
                 exercicioAberto != null -> Onde.EXERCICIO
                 sessao != null -> Onde.SESSAO
-                treino != null -> Onde.EDITOR
-                criandoPrograma -> Onde.NOVO_PROGRAMA
-                programa != null -> Onde.PROGRAMA
-                noHistorico -> Onde.HISTORICO
-                else -> Onde.entries[Onde.HOJE.ordinal + aba]
+                treino != null -> if (editando) Onde.EDITOR else Onde.TREINO
+                // coerce: até a 0.4 havia uma quarta aba, que o Android pode ter guardado.
+                else -> pagina ?: Onde.entries[Onde.HOJE.ordinal + aba.coerceAtMost(ABAS.lastIndex)]
             }
-            val agora = Tela(aberta, estado, andamento, feito, treino, programa, sessao, exercicioAberto, itensFeitos)
+            val agora = Tela(aberta, estado, andamento, feito, treino, sessao, exercicioAberto, itensFeitos)
             val guardado = rememberSaveableStateHolder()
             // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
             val fundo = animateColorAsState(if (treinando) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo") // o treino é escuro, para a academia
 
             Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding()) {
-                AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(initialState, targetState) }, label = "tela") { onde ->
+                AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState) }, label = "tela") { onde ->
                     // A tela que está saindo fica como estava e não aceita toque, para um toque duplo não repetir a ação.
                     val foto = remember { arrayOf(agora) }
                     val saindo = onde != aberta
@@ -146,14 +143,13 @@ class MainActivity : ComponentActivity() {
                     val andamento = tela.andamento
                     val feito = tela.feito
                     val treino = tela.treino
-                    val programa = tela.programa
                     val sessao = tela.sessao
                     val exercicio = tela.exercicio
                     val escura = andamento != null
                     val cores = if (escura) ESCURO else CLARO
                     val tema = if (escura) darkColorScheme(primary = LASER, surfaceContainerHigh = cores.cartao) else lightColorScheme(primary = cores.verde, surfaceContainerHigh = cores.cartao)
                     // key: voltar e abrir outro item antes de a animação acabar não reaproveita os campos do anterior.
-                    key(andamento?.inicio, feito?.id, treino?.id, programa?.id, sessao?.id, exercicio) {
+                    key(andamento?.inicio, feito?.id, treino?.id, sessao?.id, exercicio) {
                         CompositionLocalProvider(LocalCores provides cores) {
                             MaterialTheme(tema) {
                                 Box(if (saindo) Modifier.pointerInput(Unit) { semToque() } else Modifier) {
@@ -174,7 +170,8 @@ class MainActivity : ComponentActivity() {
                                                 mudar(estado.copy(sessoes = estado.sessoes + feita, andamento = null))
                                                 itensFeitos = Conversores().deItens(andamento.itens)
                                                 resumoDe = feita.id
-                                                programaAberto = null
+                                                treinoAberto = null
+                                                pagina = null
                                                 aba = 0
                                             },
                                             descartar = { mudar(estado.copy(andamento = null)) },
@@ -195,33 +192,41 @@ class MainActivity : ComponentActivity() {
                                             apagar = { mudar(estado.copy(sessoes = estado.sessoes.filter { it.id != sessao.id })); sessaoAberta = null },
                                             voltar = { sessaoAberta = null },
                                         )
-                                        treino != null -> Editor(
+                                        tela.onde == Onde.EDITOR && treino != null -> Editor(
                                             tela.estado, treino,
-                                            salvar = { t -> mudar(estado.copy(treinos = estado.treinos.map { if (it.id == t.id) t else it })); treinoAberto = null },
-                                            apagar = { mudar(estado.copy(treinos = estado.treinos - treino)); treinoAberto = null },
+                                            salvar = { t -> mudar(estado.copy(treinos = estado.treinos.map { if (it.id == t.id) t else it })); editando = false },
                                             criar = ::criar,
                                             detalhe = detalhe,
-                                            voltar = { treinoAberto = null },
+                                            voltar = { editando = false },
                                         )
-                                        tela.onde == Onde.NOVO_PROGRAMA -> NovoPrograma({ criandoPrograma = false }) criar@{ divisao, nome ->
-                                            if (!criandoPrograma) return@criar
-                                            val p = Programa(novoId(), nome, divisao, LocalDate.now(), ativo = estado.ativo == null)
+                                        treino != null -> TelaTreino(tela.estado, treino, ::mudar, { comecar(treino) }, { editando = true }, { exercicioAberto = it }) { treinoAberto = null }
+                                        tela.onde == Onde.NOVO_PROGRAMA -> NovoPrograma({ pagina = null }) criar@{ divisao, nome ->
+                                            if (pagina != Onde.NOVO_PROGRAMA) return@criar
+                                            val p = Programa(novoId(), nome, divisao, LocalDate.now())
                                             val vazios = divisao.treinos.mapIndexed { i, t -> Treino(novoId(), p.id, t, i, bits(divisao.dias[i])) }
-                                            mudar(estado.copy(programas = estado.programas + p, treinos = estado.treinos + vazios))
-                                            criandoPrograma = false
+                                            mudar(estado.copy(programas = ativar(estado.programas + p, p.id, LocalDate.now()), treinos = estado.treinos + vazios))
+                                            pagina = null
                                             aba = 1
-                                            programaAberto = p.id
                                         }
-                                        programa != null -> TelaPrograma(tela.estado, programa, ::mudar, { treinoAberto = it.id }, ::comecar) { programaAberto = null }
-                                        tela.onde == Onde.HOJE -> Hoje(tela.estado, ::comecar, { if (estado.programas.isEmpty()) criandoPrograma = true else aba = 1 }) { p ->
-                                            mudar(estado.copy(programas = estado.programas.map { if (it.id == p.id) p else it }))
-                                        }
-                                        tela.onde == Onde.TREINOS -> Programas(tela.estado, { programaAberto = it.id }, { criandoPrograma = true }, ::mudar)
-                                        tela.onde == Onde.VOCE -> Voce(tela.estado, ::mudarPerfil) { exportar(estado) }
-                                        // Estas duas guardam a rolagem e as escolhas para quando você volta de um detalhe.
+                                        tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
+                                        tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { exportar(estado) }) { pagina = null }
+                                        tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
+                                        tela.onde == Onde.PERIODOS -> Periodos(tela.estado) { pagina = Onde.HISTORICO }
+                                        // Estas guardam a rolagem e as escolhas para quando você volta de um detalhe.
                                         else -> guardado.SaveableStateProvider(tela.onde.name) {
-                                            if (tela.onde == Onde.HISTORICO) Historico(tela.estado, mes, { mes = it }, { sessaoAberta = it.id }) { noHistorico = false }
-                                            else Evolucao(tela.estado, { noHistorico = true }) { exercicioAberto = it }
+                                            when (tela.onde) {
+                                                Onde.HISTORICO -> Historico(tela.estado, mes, { mes = it }, { sessaoAberta = it.id }, { pagina = Onde.PERIODOS }) { pagina = null }
+                                                Onde.EVOLUCAO -> Evolucao(tela.estado, { exercicioAberto = it }, { pagina = Onde.HISTORICO }) { pagina = Onde.MUSCULOS }
+                                                Onde.TREINOS -> Treinos(tela.estado, { treinoAberto = it.id }, { pagina = Onde.NOVO_PROGRAMA }, { pagina = Onde.PROGRAMA }, ::mudar)
+                                                else -> Hoje(
+                                                    tela.estado, ::comecar,
+                                                    criar = { pagina = Onde.NOVO_PROGRAMA },
+                                                    programas = { aba = 1 },
+                                                    editar = { treinoAberto = it.id; editando = true },
+                                                    mudar = { p -> mudar(estado.copy(programas = estado.programas.map { if (it.id == p.id) p else it })) },
+                                                    ajustes = { pagina = Onde.CONFIGURACOES },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -230,7 +235,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 AnimatedVisibility(aberta in NAS_ABAS, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(100))) {
-                    Barra(aba) { if (aberta in NAS_ABAS) aba = it }
+                    Barra(aba.coerceAtMost(ABAS.lastIndex)) { if (aberta in NAS_ABAS) aba = it }
                 }
             }
         }

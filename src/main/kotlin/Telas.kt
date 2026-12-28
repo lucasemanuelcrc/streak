@@ -3,16 +3,16 @@ package app.streak
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -22,15 +22,21 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -41,7 +47,7 @@ val BR: Locale = Locale.forLanguageTag("pt-BR")
 
 @Composable
 fun Pagina(conteudo: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
     content = conteudo,
 )
@@ -54,8 +60,8 @@ fun diaDaSemana(d: LocalDate): String = d.format(DIA_DA_SEMANA)
 fun Fileira(conteudo: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { conteudo() }
 
 @Composable
-private fun Peso(altura: Int, modifier: Modifier = Modifier) =
-    Image(painterResource(R.drawable.peso), null, modifier.height(altura.dp), colorFilter = ColorFilter.tint(LocalCores.current.tinta))
+fun Peso(altura: Int, modifier: Modifier = Modifier) =
+    Image(painterResource(R.drawable.peso), null, modifier.height(altura.dp).aspectRatio(24f / 35), colorFilter = ColorFilter.tint(LocalCores.current.tinta))
 
 @Composable
 fun Confirmar(pergunta: String, sim: String, aoFechar: () -> Unit, aoConfirmar: () -> Unit) = AlertDialog(
@@ -66,107 +72,56 @@ fun Confirmar(pergunta: String, sim: String, aoFechar: () -> Unit, aoConfirmar: 
 )
 
 @Composable
-fun Hoje(e: Estado, comecar: (Treino?) -> Unit, montar: () -> Unit, mudar: (Programa) -> Unit) = Pagina {
-    val hoje = LocalDate.now()
-    val dias = e.sessoes.map { it.dia }.toSet()
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
-        Row(verticalAlignment = Alignment.Bottom) { Peso(26, Modifier.padding(end = 4.dp)); Texto("streak", 26, FontWeight.SemiBold) }
-        val n = sequencia(dias, hoje)
-        Etiqueta(if (n == 1) "1 semana seguida" else "$n semanas seguidas")
-    }
-    Spacer(Modifier.height(12.dp))
-    val programa = e.ativo
-    if (programa == null) {
-        Titulo("Treino no prumo.")
-        Texto(if (e.programas.isEmpty()) "Você ainda não tem treinos. Monte o primeiro programa do seu jeito." else "Nenhum programa ativo. Ative um para ver o treino do dia.", cor = LocalCores.current.fraca)
-        Botao(if (e.programas.isEmpty()) "Criar meu primeiro programa" else "Ver meus programas", aoTocar = montar)
-        Pilula("Treino livre", Modifier.fillMaxWidth()) { comecar(null) }
-        return@Pagina
-    }
-    val treinos = e.treinosDe(programa.id)
-    val doDia = treinos.find { it.cai(hoje) }
-    val feitos = e.sessoes.filter { it.dia == hoje }
-    fun pular(dia: LocalDate) = mudar(programa.copy(pulados = programa.pulados.filter { it >= hoje.minusDays(7) } + dia))
+private fun Redondo(sinal: String, nome: String, aoTocar: () -> Unit) =
+    Box(
+        Modifier.size(58.dp).border(1.5.dp, LocalCores.current.borda, CircleShape).clip(CircleShape)
+            .clickable(role = Role.Button, onClick = aoTocar).semantics { contentDescription = nome },
+        Alignment.Center,
+    ) { Texto(sinal, 24) }
 
-    Etiqueta(diaDaSemana(hoje) + " · " + programa.nome)
-    when {
-        feitos.isNotEmpty() -> {
-            Titulo("Feito por hoje.")
-            Texto(feitos.joinToString { it.nome }, 13, cor = LocalCores.current.fraca)
+/** Um número grande entre menos e mais. Tocar no número abre o teclado. */
+@Composable
+private fun Ajuste(rotulo: String, valor: String, unidade: String, apertado: Boolean, menos: () -> Unit, mais: () -> Unit, digitar: () -> Unit) =
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Redondo("−", "Diminuir $rotulo", menos)
+        Row(Modifier.weight(1f).clickable(onClickLabel = "Digitar $rotulo", onClick = digitar), Arrangement.Center) {
+            Texto(valor, if (apertado || (valor + unidade).length > 6) 52 else 68, FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+            Texto(unidade, 18, cor = LocalCores.current.fraca, modifier = Modifier.padding(start = 8.dp).alignByBaseline())
         }
-        doDia == null -> {
-            Titulo("Descanso")
-            val proximo = (1L..6L).map { hoje.plusDays(it) }.firstNotNullOfOrNull { d -> treinos.find { it.cai(d) }?.let { it to d } }
-            Texto(if (proximo == null) "Escolha os dias de cada treino na aba Treinos." else "Próximo: ${proximo.first.nome}, ${diaDaSemana(proximo.second)}.", 13, cor = LocalCores.current.fraca)
-        }
-        hoje in programa.pulados -> {
-            Titulo("Pulado")
-            Texto("${doDia.nome} ficou de fora hoje.", 13, cor = LocalCores.current.fraca)
-        }
-        else -> {
-            Titulo(doDia.nome)
-            Texto(if (doDia.itens.isEmpty()) "Sem exercícios ainda. Adicione na aba Treinos." else if (doDia.itens.size == 1) "1 exercício" else "${doDia.itens.size} exercícios", 13, cor = LocalCores.current.fraca)
-        }
+        Redondo("+", "Aumentar $rotulo", mais)
     }
-    pendente(treinos, e.sessoes, programa, hoje)?.let { (t, dia) ->
-        Cartao(destaque = true) {
-            Etiqueta("ficou para trás · ${diaDaSemana(dia)}")
-            Texto(t.nome, 16, FontWeight.SemiBold)
-            Fileira {
-                Pilula("Fazer agora") { comecar(t) }
-                Pilula("Deixar para lá") { pular(dia) }
-            }
-        }
-    }
-    Cartao {
-        val inicio = segunda(hoje)
-        Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().padding(top = 11.dp).height(2.dp).background(LASER))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                "STQQSSD".forEachIndexed { i, letra ->
-                    val dia = inicio.plusDays(i.toLong())
-                    Column(
-                        Modifier.semantics(mergeDescendants = true) { contentDescription = diaDaSemana(dia) + if (dia in dias) ", treinou" else "" },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.size(24.dp).background(if (dia in dias) LASER else LocalCores.current.cartao, CircleShape).border(if (dia == hoje) 4.dp else 2.dp, LASER, CircleShape))
-                        Texto(letra.toString(), 11, if (dia == hoje) FontWeight.Bold else FontWeight.Normal, LocalCores.current.fraca)
-                    }
-                }
-            }
-        }
-        val n = dias.count { it >= inicio }
-        Texto(if (n == 1) "1 treino nesta semana." else "$n treinos nesta semana.", 13, cor = LocalCores.current.fraca)
-    }
-    if (doDia != null && feitos.isEmpty() && hoje !in programa.pulados) {
-        if (doDia.itens.isNotEmpty()) Cartao {
-            blocos(doDia.itens).forEach { bloco ->
-                if (bloco.size > 1) Etiqueta(nomeDoBloco(bloco.size))
-                bloco.forEach {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Texto(e.nomeDe(it.exercicio), modifier = Modifier.weight(1f))
-                        Etiqueta("${it.principais} × ${it.min}–${it.max}")
-                    }
-                }
-            }
-        }
-        Botao("Começar treino", ativo = doDia.itens.isNotEmpty()) { comecar(doDia) }
-        Pilula("Pular hoje", Modifier.fillMaxWidth()) { pular(hoje) }
-    }
-    val outros = treinos.filter { it.itens.isNotEmpty() && (it != doDia || feitos.isNotEmpty() || hoje in programa.pulados) }
-    var trocando by rememberSaveable { mutableStateOf(false) }
-    if (outros.isNotEmpty()) Pilula(if (doDia == null) "Treinar mesmo assim" else "Fazer outro treino", Modifier.fillMaxWidth(), marcada = trocando) { trocando = !trocando }
-    if (trocando) outros.forEach { Pilula(it.nome, Modifier.fillMaxWidth()) { comecar(it) } }
-    Pilula("Treino livre", Modifier.fillMaxWidth()) { comecar(null) }
+
+/** O peso no fio com uma frase embaixo, para quando não há número a mostrar. */
+@Composable
+private fun Pendurado(altura: Dp, titulo: String, texto: String) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+    Prumo(altura * 0.17f, altura * 0.13f)
+    Texto(titulo, 38, FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp), centro = true)
+    Texto(texto, 16, cor = LocalCores.current.fraca, centro = true)
 }
 
+/** As séries do exercício no fio: feitas em verde, a de agora com o aro. */
 @Composable
-private fun Ajuste(rotulo: String, valor: String, menos: () -> Unit, mais: () -> Unit, digitar: () -> Unit) = Cartao {
-    Etiqueta(rotulo)
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Pilula("−", Modifier.semantics { contentDescription = "Diminuir $rotulo" }, aoTocar = menos)
-        Texto(valor, 40, FontWeight.SemiBold, modifier = Modifier.clickable(onClickLabel = "Digitar $rotulo", onClick = digitar))
-        Pilula("+", Modifier.semantics { contentDescription = "Aumentar $rotulo" }, aoTocar = mais)
+private fun FioDasSeries(feitas: Int, total: Int) {
+    val c = LocalCores.current
+    val andou = animateFloatAsState(feitas.coerceAtMost(total).toFloat(), tween(300), label = "fio")
+    Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+        val y = size.height / 2
+        val raio = 7.dp.toPx()
+        val aro = 11.dp.toPx()
+        val passo = if (total > 1) (size.width - 2 * aro) / (total - 1) else 0f
+        fun x(i: Float) = aro + passo * i
+        if (total > 1) drawLine(c.borda, Offset(x(0f), y), Offset(x(total - 1f), y), 2.dp.toPx())
+        drawLine(LASER, Offset(x(0f), y), Offset(x(andou.value.coerceAtMost(total - 1f)), y), 2.dp.toPx())
+        repeat(total) { i ->
+            val centro = Offset(x(i.toFloat()), y)
+            // Com muitas séries, os pontos encolhem para não encostar.
+            val r = if (passo > 0) minOf(raio, passo * 0.35f) else raio
+            when {
+                i < feitas -> drawCircle(LASER, r, centro)
+                i == feitas -> { drawCircle(LASER, r * 1.55f, centro); drawCircle(c.fundo, r, centro) }
+                else -> { drawCircle(c.fundo, r, centro); drawCircle(c.borda, r, centro) }
+            }
+        }
     }
 }
 
@@ -189,25 +144,28 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         if (Aviso.appVisivel) context.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
+    val feitas = andamento.series.groupingBy { it.exercicio }.eachCount()
+    fun falta(i: Item) = (feitas[i.exercicio] ?: 0) < i.tipos.size
+    val primeiro = itens.indexOfFirst(::falta)
+    val tudoFeito = itens.isNotEmpty() && primeiro < 0 && escolhido !in itens.indices
+
     if (incluindo) Buscar(e, itens.map { it.exercicio }, criar, { incluindo = false }) { novos ->
         escolhido = itens.size
         mudar(andamento.copy(itens = itens + novos.map { e.novoItem(it) }))
         incluindo = false
-    } else if (vendo != null) vendo?.let { detalhe(it) { vendo = null } } else Pagina {
+    } else if (vendo != null) vendo?.let { detalhe(it) { vendo = null } } else PaginaCheia(fio = tudoFeito || itens.isEmpty()) { altura ->
+        val c = LocalCores.current
         var saindo by remember { mutableStateOf(false) }
         if (saindo) Confirmar("Descartar este treino e as séries marcadas?", "Descartar", { saindo = false }, descartar)
         if (itens.isEmpty()) {
-            Etiqueta(diaDaSemana(andamento.dia))
-            Titulo(andamento.nome)
-            Texto("Escolha os exercícios conforme for treinando.", cor = LocalCores.current.fraca)
-            Botao("Adicionar exercício") { incluindo = true }
-            Pilula("Cancelar", Modifier.fillMaxWidth(), aoTocar = descartar)
-            return@Pagina
+            Rolavel { Pendurado(altura, andamento.nome, "Escolha os exercícios conforme for treinando") }
+            Column {
+                Botao("Adicionar exercício", fundo = LASER) { incluindo = true }
+                Toque("Cancelar", aoTocar = descartar)
+            }
+            return@PaginaCheia
         }
-        val feitas = andamento.series.groupingBy { it.exercicio }.eachCount()
-        fun falta(i: Item) = (feitas[i.exercicio] ?: 0) < i.tipos.size
-        val primeiro = itens.indexOfFirst(::falta)
-        // Ao reabrir, continua de onde a última série parou, mesmo no meio de um bi-set.
+        // Sem escolha sua, continua de onde a última série parou, mesmo no meio de um bi-set; acabado o exercício, vem o próximo.
         val ultimo = itens.indexOfFirst { it.exercicio == andamento.series.lastOrNull()?.exercicio }
         val retomar = if (ultimo >= 0) depoisDe(itens, andamento.series, ultimo).first.takeIf { falta(itens[it]) } else null
         val atual = if (escolhido in itens.indices) escolhido else retomar ?: primeiro.takeIf { it >= 0 } ?: itens.lastIndex
@@ -216,65 +174,82 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         val exercicio = e.catalogo.find { it.id == item.exercicio }
         val feitasAqui = andamento.series.filter { it.exercicio == item.exercicio }
         val sugestao = remember(e.sessoes, item, exercicio) { sugerir(item, exercicio?.salto ?: 2.5, ultimaVez(e.sessoes, item.exercicio)) }
-        val concluido = !falta(item)
         val tipo = item.tipos.getOrElse(feitasAqui.size) { Tipo.NORMAL }
         val inicial = preparar(item, tipo, feitasAqui, sugestao)
         var kg by rememberSaveable(item.exercicio, feitasAqui.size, tipo) { mutableStateOf(inicial.first) }
         var reps by rememberSaveable(item.exercicio, feitasAqui.size, tipo) { mutableIntStateOf(inicial.second) }
         var trocandoTipo by remember { mutableStateOf(false) }
         var digitando by remember { mutableStateOf<String?>(null) }
+        var menu by remember { mutableStateOf(false) }
+        var trocando by remember { mutableStateOf(false) }
 
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Etiqueta("exercício ${atual + 1} de ${itens.size}" + if (bloco.size > 1) " · ${nomeDoBloco(bloco.size)}" else "")
-            Etiqueta(andamento.nome)
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-            itens.forEachIndexed { i, it ->
-                Pilula((if (falta(it)) "" else "✓ ") + e.nomeDe(it.exercicio), marcada = i == atual) { escolhido = i }
-            }
-            Pilula("+ Incluir") { incluindo = true }
-        }
-        Titulo(e.nomeDe(item.exercicio))
-        if (bloco.size > 1) Texto("Junto com " + (bloco - item).joinToString(" e ") { e.nomeDe(it.exercicio) } + ". Descanse só depois da volta.", 13)
-        Texto(if (tipo == Tipo.NORMAL) sugestao.porque else tipo.dica, 13, cor = LocalCores.current.fraca)
-        e.notaDe(item.exercicio).let { if (it.isNotEmpty()) Texto("Anotação: $it", 13) }
-        Box {
-            // O fio: o peso desce um ponto a cada série feita.
-            BoxWithConstraints(Modifier.matchParentSize()) {
-                val fracao = (feitasAqui.size.toFloat() / item.tipos.size).coerceAtMost(1f)
-                val y by animateDpAsState((maxHeight - 35.dp) * fracao, label = "peso")
-                Box(Modifier.padding(start = 16.dp).width(2.dp).fillMaxHeight().background(LASER))
-                Peso(35, Modifier.padding(start = 5.dp).offset(y = y))
-            }
-            Column(Modifier.fillMaxWidth().padding(start = 46.dp), Arrangement.spacedBy(10.dp)) {
-                Etiqueta(if (concluido) "exercício concluído · no prumo" else "série ${feitasAqui.size + 1} de ${item.tipos.size} · ${item.min}–${item.max} reps")
-                Fileira {
-                    Pilula(if (concluido) "Fazer mais uma" else "Tipo: ${tipo.nome}") { trocandoTipo = true }
-                    Pilula("Detalhes") { vendo = item.exercicio }
+        Rolavel {
+            Box {
+                if (tudoFeito) Pendurado(
+                    altura, "Tudo feito",
+                    (if (itens.size == 1) "1 exercício" else "${itens.size} exercícios") + " · " + if (andamento.series.size == 1) "1 série" else "${andamento.series.size} séries",
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        // No fim, o fio desce por aqui.
+                        Texto(if (tudoFeito) "" else andamento.nome, cor = c.fraca, modifier = Modifier.weight(1f))
+                        Icone(R.drawable.mais, "Mais opções", Modifier.offset(x = 12.dp), cor = c.fraca) { menu = true }
+                    }
+                    if (!tudoFeito) {
+                        Texto(e.nomeDe(item.exercicio), 38, FontWeight.SemiBold)
+                        FioDasSeries(feitasAqui.size, item.tipos.size)
+                        val partes = listOfNotNull(
+                            if (feitasAqui.size < item.tipos.size) "Série ${feitasAqui.size + 1} de ${item.tipos.size}" else "Série extra",
+                            tipo.nome.lowercase().takeIf { tipo != Tipo.NORMAL },
+                            if (bloco.size > 1) "${nomeDoBloco(bloco.size)} com " + (bloco - item).joinToString(" e ") { e.nomeDe(it.exercicio) } else null,
+                        )
+                        Texto(partes.joinToString(" · "), 16, cor = c.fraca)
+                        e.notaDe(item.exercicio).let { if (it.isNotEmpty()) Texto(it, 14) }
+                    }
                 }
-                Ajuste(if (exercicio?.salto == 0.0) "carga extra (kg)" else "carga (kg)", num(kg), { kg = (kg - 2.5).coerceAtLeast(0.0) }, { kg += 2.5 }) { digitando = "kg" }
-                Ajuste("repetições", reps.toString(), { reps = (reps - 1).coerceAtLeast(1) }, { reps++ }) { digitando = "reps" }
-                Descanso(andamento.descansoAte) { mudar(andamento.copy(descansoAte = 0)) }
+            }
+            if (!tudoFeito) Column(Modifier.padding(top = altura * 0.02f), Arrangement.spacedBy(altura * 0.045f)) {
+                Ajuste("carga", num(kg), if (exercicio?.salto == 0.0) "kg extra" else "kg", altura < 680.dp, { kg = (kg - 2.5).coerceAtLeast(0.0) }, { kg += 2.5 }) { digitando = "kg" }
+                Ajuste("repetições", "$reps", "reps", altura < 680.dp, { reps = (reps - 1).coerceAtLeast(1) }, { reps++ }) { digitando = "reps" }
+            }
+            // Sobra igual em cima e embaixo dos números.
+            Spacer(Modifier)
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Do mesmo tamanho com e sem descanso, para os botões de cima não saírem do lugar.
+            val aviso = avisoFaltando()
+            Box(Modifier.fillMaxWidth().heightIn(min = if (aviso == null) 76.dp else 128.dp).padding(bottom = 12.dp), Alignment.Center) {
+                Descanso(andamento.descansoAte, aviso, { mudar(andamento.copy(descansoAte = 0)) }) {
+                    if (!tudoFeito) Texto(if (tipo == Tipo.NORMAL) sugestao.porque else tipo.dica, cor = c.fraca, centro = true)
+                }
+            }
+            if (tudoFeito) Botao("Terminar treino", fundo = LASER, aoTocar = terminar)
+            else Botao("Série feita", fundo = LASER) {
+                val series = andamento.series + Serie(item.exercicio, kg, reps, tipo)
+                val descanso = depoisDe(itens, series, atual).second
+                escolhido = -1
+                mudar(andamento.copy(series = series, descansoAte = if (descanso > 0) System.currentTimeMillis() + descanso * 1000L else 0))
             }
         }
-        Botao("Série feita") {
-            val series = andamento.series + Serie(item.exercicio, kg, reps, tipo)
-            val (proximo, descanso) = depoisDe(itens, series, atual)
-            escolhido = proximo
-            mudar(andamento.copy(series = series, descansoAte = if (descanso > 0) System.currentTimeMillis() + descanso * 1000L else 0))
-        }
-        if (concluido && primeiro >= 0) Pilula("Próximo exercício", Modifier.fillMaxWidth()) { escolhido = primeiro }
-        if (andamento.series.isNotEmpty()) Pilula("Desfazer última série", Modifier.fillMaxWidth()) {
-            escolhido = ultimo
-            mudar(andamento.copy(series = andamento.series.dropLast(1), descansoAte = 0))
-        }
-        if (feitasAqui.isEmpty()) Pilula("Tirar este exercício", Modifier.fillMaxWidth()) {
-            escolhido = -1
-            mudar(andamento.copy(itens = tirar(itens, atual)))
-        }
-        Pilula("Terminar treino", Modifier.fillMaxWidth()) { if (andamento.series.isEmpty()) descartar() else terminar() }
-        if (andamento.series.isNotEmpty()) Pilula("Descartar", Modifier.fillMaxWidth()) { saindo = true }
 
+        if (menu) Folha({ menu = false }) { escolher ->
+            Linha("Trocar de exercício", "${atual + 1} de ${itens.size}") { escolher { trocando = true } }
+            if (!tudoFeito) Linha("Tipo da série", tipo.nome) { escolher { trocandoTipo = true } }
+            if (!tudoFeito) Linha("Detalhes e anotação") { escolher { vendo = item.exercicio } }
+            if (andamento.series.isNotEmpty()) Linha("Desfazer a última série", seta = false) {
+                escolher { escolhido = ultimo; mudar(andamento.copy(series = andamento.series.dropLast(1), descansoAte = 0)) }
+            }
+            if (feitasAqui.isEmpty()) Linha("Tirar este exercício", seta = false) { escolher { escolhido = -1; mudar(andamento.copy(itens = tirar(itens, atual))) } }
+            if (andamento.series.isNotEmpty()) Linha("Terminar treino", seta = false) { escolher(terminar) }
+            Linha("Descartar treino", seta = false) { escolher { if (andamento.series.isEmpty()) descartar() else saindo = true } }
+        }
+        if (trocando) Folha({ trocando = false }) { escolher ->
+            itens.forEachIndexed { i, x ->
+                Linha(e.nomeDe(x.exercicio), if (falta(x)) "${feitas[x.exercicio] ?: 0} de ${x.tipos.size}" else "feito", seta = false) { escolher { escolhido = i } }
+            }
+            Linha("Incluir exercício") { escolher { incluindo = true } }
+        }
         if (trocandoTipo) EscolherTipo(tipo, item.podeEmendar(feitasAqui.size), { trocandoTipo = false }) { t ->
             // Emendar encurta o descanso que já estava correndo.
             val ate = when (t) {
@@ -288,16 +263,23 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
 
         digitando?.let { campo ->
             var texto by remember { mutableStateOf("") }
+            fun pronto() {
+                val v = texto.replace(',', '.').toDoubleOrNull()
+                if (v != null && v in 0.0..1000.0) if (campo == "kg") kg = v else reps = v.toInt().coerceAtLeast(1)
+                digitando = null
+            }
             AlertDialog(
                 onDismissRequest = { digitando = null },
-                text = { OutlinedTextField(texto, { texto = it }, label = { Texto(if (campo == "kg") "Carga (kg)" else "Repetições", 13, cor = LocalCores.current.fraca) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) },
-                confirmButton = {
-                    TextButton({
-                        val v = texto.replace(',', '.').toDoubleOrNull()
-                        if (v != null && v in 0.0..1000.0) if (campo == "kg") kg = v else reps = v.toInt().coerceAtLeast(1)
-                        digitando = null
-                    }) { Texto("OK", cor = LocalCores.current.verde) }
+                text = {
+                    val foco = remember { FocusRequester() }
+                    OutlinedTextField(
+                        texto, { texto = it }, Modifier.focusRequester(foco),
+                        label = { Texto(if (campo == "kg") "Carga (kg)" else "Repetições", 13, cor = LocalCores.current.fraca) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { pronto() }, singleLine = true,
+                    )
+                    LaunchedEffect(Unit) { foco.requestFocus() }
                 },
+                confirmButton = { TextButton(::pronto) { Texto("OK", cor = LocalCores.current.verde) } },
             )
         }
     }
@@ -305,18 +287,20 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
 
 const val DESCANSO_MAX = 600
 
-/** O relógio fica só aqui, para a contagem não refazer a tela inteira do treino. */
+/** O relógio fica só aqui, para a contagem não refazer a tela inteira do treino. Sem descanso correndo, mostra o [resto]. */
 @Composable
-private fun Descanso(ate: Long, pular: () -> Unit) {
+private fun Descanso(ate: Long, aviso: Pair<String, () -> Unit>?, pular: () -> Unit, resto: @Composable () -> Unit) {
     fun falta() = ((ate - System.currentTimeMillis() + 999) / 1000).coerceIn(0, DESCANSO_MAX.toLong()).toInt()
     var resta by remember(ate) { mutableIntStateOf(falta()) }
     LaunchedEffect(ate) { while (resta > 0) { delay(250); resta = falta() } }
-    if (resta == 0) return
-    Cartao(destaque = true, aoTocar = pular) {
-        Etiqueta("descanso · toque para pular")
-        Texto(tempo(resta), 30, FontWeight.SemiBold)
+    if (resta == 0) return resto()
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.clickable(role = Role.Button, onClick = pular).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Texto(tempo(resta), 40, FontWeight.SemiBold, LASER)
+            Texto("descanso · toque para pular", 13, cor = LocalCores.current.fraca)
+        }
+        aviso?.let { (texto, pedir) -> Toque(texto, aoTocar = pedir) }
     }
-    PedirAviso()
 }
 
 fun quilos(v: Double): String = "%,.0f kg".format(BR, v)
@@ -324,39 +308,40 @@ fun Serie.completa() = texto() + if (tipo == Tipo.NORMAL) "" else " · ${tipo.no
 fun tempo(s: Int) = "%d:%02d".format(s / 60, s % 60)
 
 @Composable
-fun Resumo(e: Estado, s: Sessao, salvarNoTreino: (() -> Unit)?, fechar: () -> Unit) = Pagina {
+fun Resumo(e: Estado, s: Sessao, salvarNoTreino: (() -> Unit)?, fechar: () -> Unit) = PaginaCheia {
     BackHandler(onBack = fechar)
-    val valendo = s.series.filter { it.tipo != Tipo.AQUECIMENTO }
-    Etiqueta(s.nome)
-    Titulo("Treino feito.")
+    val c = LocalCores.current
     val minutos = (s.fim - s.inicio) / 60_000
-    Cartao {
-        listOf(
-            "Duração" to if (minutos < 60) "$minutos min" else "${minutos / 60} h ${minutos % 60} min",
-            "Volume" to quilos(volume(s.series)),
-            "Séries" to "${valendo.size}",
-        ).forEach { (rotulo, valor) ->
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Texto(rotulo, cor = LocalCores.current.fraca)
-                Texto(valor, 22, FontWeight.SemiBold)
+    val recordes = remember(s) { recordes(s.series, e.sessoes - s) }
+    @Composable
+    fun numero(rotulo: String, valor: String) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Texto(rotulo, 16, cor = c.fraca)
+        Texto(valor, 24, FontWeight.SemiBold)
+    }
+    Rolavel {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Etiqueta(s.nome)
+            Texto("Treino feito", 38, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 24.dp))
+            numero("Duração", if (minutos < 60) "$minutos min" else "${minutos / 60} h ${minutos % 60} min")
+            numero("Carga total", quilos(volume(s.series)))
+            numero("Séries", "${s.series.count { it.tipo != Tipo.AQUECIMENTO }}")
+            if (recordes.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                Etiqueta(if (recordes.size == 1) "recorde novo" else "${recordes.size} recordes novos")
+                recordes.forEach {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Texto(e.nomeDe(it.exercicio), 16, modifier = Modifier.weight(1f))
+                        Texto(it.texto(), 16, FontWeight.SemiBold)
+                    }
+                }
             }
         }
-        Texto("Volume é a soma de carga × repetições. O aquecimento fica fora.", 12, cor = LocalCores.current.fraca)
     }
-    val recordes = recordes(s.series, e.sessoes - s)
-    if (recordes.isNotEmpty()) Cartao(destaque = true) {
-        Etiqueta(if (recordes.size == 1) "recorde novo" else "${recordes.size} recordes novos")
-        recordes.forEach { Texto("${e.nomeDe(it.exercicio)}: ${it.texto()}", peso = FontWeight.SemiBold) }
-    }
-    Cartao {
-        s.series.groupBy { it.exercicio }.forEach { (exercicio, series) ->
-            Texto(e.nomeDe(exercicio), peso = FontWeight.SemiBold)
-            Texto(series.joinToString("\n") { it.completa() }, 13, cor = LocalCores.current.fraca)
+    Column(Modifier.padding(top = 24.dp), Arrangement.spacedBy(16.dp)) {
+        if (salvarNoTreino != null) Cartao {
+            Texto("Você mudou este treino. Quer deixar assim para as próximas vezes?")
+            Pilula("Salvar no treino", aoTocar = salvarNoTreino)
         }
+        Botao("Concluir", aoTocar = fechar)
     }
-    if (salvarNoTreino != null) Cartao {
-        Texto("Você mudou os exercícios ou as séries durante o treino. Quer deixar assim para as próximas vezes?", 13)
-        Pilula("Salvar no treino", aoTocar = salvarNoTreino)
-    }
-    Botao("Concluir", aoTocar = fechar)
 }

@@ -1,13 +1,10 @@
 package app.streak
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
@@ -23,6 +20,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,31 +39,40 @@ fun data(d: LocalDate): String = d.format(if (d.year == LocalDate.now().year) DA
 
 enum class Periodo(val nome: String, val semanas: Int) { MES("4 semanas", 4), TRIMESTRE("3 meses", 13), ANO("1 ano", 52) }
 
-/** Linha com um ponto por dia. Tocar mostra o valor do dia mais próximo. */
+/** Onde cada ponto cai num quadro de 0 a 1. Pede pelo menos dois dias. */
+private fun posicoes(pontos: List<Pair<LocalDate, Double>>): List<Offset> {
+    val inicio = pontos.first().first.toEpochDay()
+    val dias = (pontos.last().first.toEpochDay() - inicio).toFloat()
+    val minimo = pontos.minOf { it.second }
+    val faixa = (pontos.maxOf { it.second } - minimo).takeIf { it > 0 } ?: 1.0
+    return pontos.map { (dia, v) -> Offset((dia.toEpochDay() - inicio) / dias, (1 - (v - minimo) / faixa).toFloat()) }
+}
+
+/** Um número grande e a linha, com um ponto por dia. Tocar mostra o valor do dia mais próximo; no último, o texto é a [frase]. */
 @Composable
 fun Grafico(pontos: List<Pair<LocalDate, Double>>, unidade: String) {
     var escolhido by remember(pontos) { mutableIntStateOf(pontos.lastIndex) }
     val c = LocalCores.current
     val (dia, valor) = pontos[escolhido.coerceIn(pontos.indices)]
-    Texto("${num(valor)} $unidade", 32, FontWeight.SemiBold)
-    Texto(data(dia), 13, cor = c.fraca)
+    Row {
+        Texto(num(valor), 72, FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+        Texto(unidade, 22, cor = c.fraca, modifier = Modifier.padding(start = 8.dp).alignByBaseline())
+    }
+    Texto(if (escolhido == pontos.lastIndex) frase(pontos, unidade) else data(dia), 16, cor = c.fraca)
     if (pontos.size < 2) return
-    val inicio = pontos.first().first.toEpochDay()
-    val dias = (pontos.last().first.toEpochDay() - inicio).toFloat()
-    val minimo = pontos.minOf { it.second }
-    val faixa = (pontos.maxOf { it.second } - minimo).takeIf { it > 0 } ?: 1.0
-    fun x(i: Int) = (pontos[i].first.toEpochDay() - inicio) / dias
+    val quadro = remember(pontos) { posicoes(pontos) }
     Canvas(
-        Modifier.fillMaxWidth().height(110.dp)
-            .pointerInput(pontos) { detectTapGestures { toque -> escolhido = pontos.indices.minBy { kotlin.math.abs(x(it) * size.width - toque.x) } } }
-            .padding(6.dp)
+        Modifier.fillMaxWidth().padding(top = 20.dp).height(170.dp)
+            .pointerInput(pontos) { detectTapGestures { toque -> escolhido = pontos.indices.minBy { kotlin.math.abs(quadro[it].x * size.width - toque.x) } } }
             .semantics { contentDescription = "De ${num(pontos.first().second)} $unidade em ${data(pontos.first().first)} a ${num(pontos.last().second)} $unidade em ${data(pontos.last().first)}" },
     ) {
-        val xy = pontos.indices.map { Offset(size.width * x(it), size.height * (1 - ((pontos[it].second - minimo) / faixa).toFloat())) }
-        drawLine(c.borda, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-        xy.zipWithNext().forEach { (a, b) -> drawLine(c.verde, a, b, 2.dp.toPx()) }
-        if (xy.size <= 30) xy.forEach { drawCircle(c.verde, 4.dp.toPx(), it) }
-        xy[escolhido].let { drawCircle(c.cartao, 8.dp.toPx(), it); drawCircle(c.verde, 6.dp.toPx(), it) }
+        val folga = 8.dp.toPx()
+        // A linha fica nos três quartos de cima; a sombra desce até o fim.
+        val xy = quadro.map { Offset(folga + (size.width - 2 * folga) * it.x, folga + (size.height * 0.75f - folga) * it.y) }
+        val linha = Path().apply { xy.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+        drawPath(Path().apply { addPath(linha); lineTo(xy.last().x, size.height); lineTo(xy.first().x, size.height); close() }, LASER, alpha = 0.09f)
+        drawPath(linha, LASER, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        xy[escolhido].let { drawCircle(c.fundo, 11.dp.toPx(), it); drawCircle(LASER, 7.dp.toPx(), it) }
     }
 }
 
@@ -100,18 +109,70 @@ private fun Barras(semanas: List<Pair<LocalDate, Double>>) {
     }
 }
 
+/** Uma pergunta só: estou subindo? */
 @Composable
-fun Evolucao(e: Estado, historico: () -> Unit, abrir: (String) -> Unit) = Pagina {
+fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos: () -> Unit) = PaginaCheia {
+    val c = LocalCores.current
+    var escolhido by rememberSaveable { mutableStateOf("") }
+    var trocando by remember { mutableStateOf(false) }
+    if (e.sessoes.isEmpty()) {
+        Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { Titulo("Evolução"); Texto("Termine um treino para ver a sua linha.", 16, cor = c.fraca) }
+        return@PaginaCheia
+    }
+    // Do feito há menos tempo para o mais antigo. Começa no que você mais fez, que é o que tem mais linha para mostrar.
+    val feitos = remember(e.sessoes) { e.sessoes.sortedByDescending { it.dia }.flatMap { it.series }.filter { it.tipo != Tipo.AQUECIMENTO }.groupingBy { it.exercicio }.eachCount() }
+    val id = escolhido.takeIf { it in feitos } ?: feitos.maxByOrNull { it.value }?.key
+    Rolavel {
+        Column(Modifier.fillMaxWidth()) {
+            Titulo("Evolução")
+            if (id != null) {
+                val vezes = remember(e.sessoes, id) { vezes(e.sessoes, id) }
+                // As 12 semanas até a última vez, para a linha não achatar com os meses.
+                val pontos = remember(vezes) { pontos(vezes).let { p -> p.filter { it.first > p.last().first.minusWeeks(12) } } }
+                Seletor(e.nomeDe(id), Modifier.padding(top = 16.dp)) { trocando = true }
+                Grafico(pontos, unidade(vezes))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+            if (id != null) Linha("Recorde", remember(e.sessoes, id) { melhor(vezes(e.sessoes, id).flatMap { it.second }) }?.texto().orEmpty()) { abrir(id) }
+            Linha("Histórico", aoTocar = historico)
+            Linha("Músculos da semana", aoTocar = musculos)
+        }
+    }
+    if (trocando) Folha({ trocando = false }) { escolher ->
+        feitos.keys.forEach { x -> Linha(e.nomeDe(x), seta = false, marcada = x == id) { escolher { escolhido = x } } }
+    }
+}
+
+@Composable
+fun Musculos(e: Estado, voltar: () -> Unit) = Pagina {
+    val c = LocalCores.current
+    val hoje = LocalDate.now()
+    val porMusculo = remember(e.sessoes, e.proprios, hoje) { seriesPorMusculo(e.sessoes, e.catalogo, hoje) }
+    val maior = porMusculo.values.maxOrNull() ?: 1
+    Cabecalho("Músculos da semana", voltar)
+    Texto("Séries nos últimos 7 dias", 16, cor = c.fraca)
+    Musculo.entries.sortedByDescending { porMusculo[it] ?: 0 }.forEach { m ->
+        val n = porMusculo[m] ?: 0
+        Column(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Texto(m.nome, 16, cor = if (n == 0) c.fraca else c.tinta); Texto("$n", 16, FontWeight.SemiBold, if (n == 0) c.fraca else c.tinta) }
+            Box(Modifier.fillMaxWidth().height(6.dp).background(c.borda, CircleShape)) {
+                Box(Modifier.fillMaxWidth(n.toFloat() / maior).fillMaxHeight().background(LASER, CircleShape))
+            }
+        }
+    }
+    val peito = porMusculo[Musculo.PEITO] ?: 0
+    val costas = porMusculo[Musculo.COSTAS] ?: 0
+    if (maxOf(peito, costas) >= 6 && maxOf(peito, costas) >= 2 * minOf(peito, costas))
+        Texto("O fio está torto: " + if (peito > costas) "muito peito, pouca costa." else "muita costa, pouco peito.", modifier = Modifier.padding(top = 16.dp))
+}
+
+@Composable
+fun Periodos(e: Estado, voltar: () -> Unit) = Pagina {
     val hoje = LocalDate.now()
     val c = LocalCores.current
     var periodo by rememberSaveable { mutableStateOf(Periodo.MES) }
-    var escolhido by rememberSaveable { mutableStateOf("") }
-    Titulo("Evolução")
-    if (e.sessoes.isEmpty()) {
-        Texto("Termine um treino para ver a sua linha subir.", cor = c.fraca)
-        return@Pagina
-    }
-    Pilula("Histórico de treinos", Modifier.fillMaxWidth(), aoTocar = historico)
+    Cabecalho("Comparar períodos", voltar)
     Fileira { Periodo.entries.forEach { Pilula(it.nome, marcada = it == periodo) { periodo = it } } }
 
     val dias = periodo.semanas * 7L
@@ -137,44 +198,12 @@ fun Evolucao(e: Estado, historico: () -> Unit, abrir: (String) -> Unit) = Pagina
         Etiqueta("volume por semana")
         Barras(remember(e.sessoes, periodo, hoje) { volumePorSemana(e.sessoes, periodo.semanas, hoje) })
     }
-
-    val noPeriodo = remember(e.sessoes, periodo, hoje) { e.sessoes.filter { it.dia >= desde } }
-    val nomes = remember(noPeriodo) { noPeriodo.flatMap { it.series }.filter { it.tipo != Tipo.AQUECIMENTO }.map { it.exercicio }.distinct() }
-    if (nomes.isNotEmpty()) {
-        val id = if (escolhido in nomes) escolhido else nomes.first()
-        Texto("Por exercício", 16, FontWeight.SemiBold)
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-            nomes.forEach { Pilula(e.nomeDe(it), marcada = it == id) { escolhido = it } }
-        }
-        Cartao {
-            Etiqueta(e.nomeDe(id))
-            val feitas = remember(noPeriodo, id) { vezes(noPeriodo, id) }
-            Grafico(remember(feitas) { pontos(feitas) }, unidade(feitas))
-            Pilula("Ver o exercício") { abrir(id) }
-        }
-    }
-
-    val porMusculo = remember(e.sessoes, e.proprios, hoje) { seriesPorMusculo(e.sessoes, e.catalogo, hoje).entries.sortedByDescending { it.value } }
-    if (porMusculo.isNotEmpty()) Texto("Séries por músculo nos últimos 7 dias", 16, FontWeight.SemiBold)
-    porMusculo.forEach { (musculo, n) ->
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Texto(musculo.nome); Etiqueta("$n") }
-        Box(Modifier.fillMaxWidth().height(6.dp).background(c.borda, CircleShape)) {
-            Box(Modifier.fillMaxWidth(n.toFloat() / porMusculo.first().value).fillMaxHeight().background(LASER, CircleShape))
-        }
-    }
-    val peito = porMusculo.find { it.key == Musculo.PEITO }?.value ?: 0
-    val costas = porMusculo.find { it.key == Musculo.COSTAS }?.value ?: 0
-    if (maxOf(peito, costas) >= 6 && maxOf(peito, costas) >= 2 * minOf(peito, costas)) Cartao {
-        Texto("O fio está torto.", 16, FontWeight.SemiBold)
-        Texto(if (peito > costas) "Muito peito, pouca costa nesta semana." else "Muita costa, pouco peito nesta semana.", 13, cor = c.fraca)
-    }
 }
 
-private fun unidade(vezes: List<Pair<LocalDate, List<Serie>>>) = if (vezes.any { v -> v.second.any { it.kg > 0 } }) "kg" else "repetições"
+fun unidade(vezes: List<Pair<LocalDate, List<Serie>>>) = if (vezes.any { v -> v.second.any { it.kg > 0 } }) "kg" else "repetições"
 
 @Composable
-fun Historico(e: Estado, mes: LocalDate, mudarMes: (LocalDate) -> Unit, abrir: (Sessao) -> Unit, voltar: () -> Unit) = Pagina {
-    BackHandler(onBack = voltar)
+fun Historico(e: Estado, mes: LocalDate, mudarMes: (LocalDate) -> Unit, abrir: (Sessao) -> Unit, comparar: () -> Unit, voltar: () -> Unit) = Pagina {
     val hoje = LocalDate.now()
     val c = LocalCores.current
     var tocado by rememberSaveable(mes) { mutableStateOf<LocalDate?>(null) }
@@ -182,7 +211,10 @@ fun Historico(e: Estado, mes: LocalDate, mudarMes: (LocalDate) -> Unit, abrir: (
     val dias = doMes.map { it.dia }.toSet()
     val escolhido = tocado?.takeIf { it in dias } // o treino do dia pode ter sido apagado
 
-    Titulo("Histórico")
+    Cabecalho("Histórico", voltar)
+    val seguidas = remember(e.sessoes, hoje) { sequencia(e.sessoes.map { it.dia }, hoje) }
+    if (seguidas > 0) Texto(if (seguidas == 1) "1 semana seguida" else "$seguidas semanas seguidas", 16, cor = c.fraca)
+    Linha("Comparar períodos", aoTocar = comparar)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Pilula("‹", Modifier.semantics { contentDescription = "Mês anterior" }) { mudarMes(mes.minusMonths(1)) }
         Texto(mes.format(MES), 16, FontWeight.SemiBold)
@@ -213,15 +245,11 @@ fun Historico(e: Estado, mes: LocalDate, mudarMes: (LocalDate) -> Unit, abrir: (
         }
     }
     if (doMes.isEmpty()) Texto("Nenhum treino neste mês.", cor = c.fraca)
-    doMes.filter { escolhido == null || it.dia == escolhido }.forEach { s ->
-        Cartao(aoTocar = { abrir(s) }) {
-            Etiqueta("${diaDaSemana(s.dia)}, ${data(s.dia)}")
-            Texto(s.nome, 16, FontWeight.SemiBold)
-            val n = s.series.count { it.tipo != Tipo.AQUECIMENTO }
-            Texto((if (n == 1) "1 série" else "$n séries") + " · " + quilos(volume(s.series)), 13, cor = c.fraca)
+    Column {
+        doMes.filter { escolhido == null || it.dia == escolhido }.forEach { s ->
+            Linha(s.nome, "${diaDaSemana(s.dia).take(3)}, ${s.dia.dayOfMonth}") { abrir(s) }
         }
     }
-    Pilula("Voltar", Modifier.fillMaxWidth(), aoTocar = voltar)
 }
 
 /** Corrigir um treino feito. Recordes, gráficos e sugestões são calculados do histórico, então mudam junto. */
@@ -236,6 +264,7 @@ fun TelaSessao(e: Estado, s: Sessao, criar: (Exercicio) -> Unit, salvar: (Sessao
     var mexendo by rememberSaveable { mutableStateOf<Int?>(null) }
     var incluindo by rememberSaveable { mutableStateOf(false) }
     var apagando by remember { mutableStateOf(false) }
+    var saindo by remember { mutableStateOf(false) }
     val nova = s.copy(dia = dia, series = series)
 
     if (incluindo) return Buscar(e, series.map { it.exercicio }, criar, { incluindo = false }) { ids ->
@@ -243,17 +272,15 @@ fun TelaSessao(e: Estado, s: Sessao, criar: (Exercicio) -> Unit, salvar: (Sessao
         incluindo = false
     }
     Pagina {
-        BackHandler(onBack = voltar)
-        Etiqueta("treino feito")
-        Titulo(s.nome)
-        if (s.fim > 0) Texto("Duração: ${(s.fim - s.inicio) / 60_000} min", 13, cor = LocalCores.current.fraca)
+        Cabecalho(s.nome, { if (nova == s) voltar() else saindo = true })
+        if (saindo) Confirmar("Sair sem salvar as correções?", "Sair", { saindo = false }, voltar)
+        Texto((if (s.fim > 0) "${(s.fim - s.inicio) / 60_000} min · " else "") + "toque numa série para corrigir", cor = LocalCores.current.fraca)
         Cartao {
             Passo("Dia", "${diaDaSemana(dia).take(3)}, ${data(dia)}", { dia = dia.minusDays(1) }) { if (dia < LocalDate.now()) dia = dia.plusDays(1) }
         }
         series.withIndex().groupBy { it.value.exercicio }.forEach { (exercicio, feitas) ->
             Cartao {
                 Texto(e.nomeDe(exercicio), 16, FontWeight.SemiBold)
-                Texto("Toque numa série para corrigir.", 13, cor = LocalCores.current.fraca)
                 Fileira {
                     feitas.forEach { (i, serie) -> Pilula(serie.completa()) { mexendo = i } }
                     Pilula("+ Série") { feitas.last().let { (i, ultima) -> trocar(series.take(i + 1) + ultima + series.drop(i + 1)) } }
@@ -263,8 +290,7 @@ fun TelaSessao(e: Estado, s: Sessao, criar: (Exercicio) -> Unit, salvar: (Sessao
         if (series.isEmpty()) Texto("Sem nenhuma série. Inclua uma ou apague o treino.", 13, cor = LocalCores.current.fraca)
         Pilula("Incluir exercício", Modifier.fillMaxWidth()) { incluindo = true }
         Botao("Salvar correções", ativo = nova != s && series.isNotEmpty()) { salvar(nova) }
-        Pilula(if (nova == s) "Voltar" else "Voltar sem salvar", Modifier.fillMaxWidth(), aoTocar = voltar)
-        Pilula("Apagar treino", Modifier.fillMaxWidth()) { apagando = true }
+        Toque("Apagar treino") { apagando = true }
         if (apagando) Confirmar("Apagar este treino do histórico? Não dá para desfazer.", "Apagar", { apagando = false }, apagar)
         mexendo?.let { i ->
             series.getOrNull(i)?.let { serie ->
@@ -303,7 +329,6 @@ private fun CorrigirSerie(serie: Serie, fechar: () -> Unit, pronto: (Serie?) -> 
 
 @Composable
 fun TelaExercicio(e: Estado, id: String, mudar: (Estado) -> Unit, voltar: () -> Unit) = Pagina {
-    BackHandler(onBack = voltar)
     val c = LocalCores.current
     val exercicio = e.catalogo.find { it.id == id }
     val feitas = remember(e.sessoes, id) { vezes(e.sessoes, id) }
@@ -311,33 +336,28 @@ fun TelaExercicio(e: Estado, id: String, mudar: (Estado) -> Unit, voltar: () -> 
     var nome by rememberSaveable { mutableStateOf(e.nomeDe(id)) }
     var quantas by rememberSaveable { mutableIntStateOf(10) }
 
-    if (exercicio != null) Etiqueta("${exercicio.musculo.nome} · ${exercicio.equipamento.nome}")
-    Titulo(e.nomeDe(id))
+    Cabecalho(e.nomeDe(id), voltar)
+    if (exercicio != null) Texto("${exercicio.musculo.nome} · ${exercicio.equipamento.nome}", cor = c.fraca)
     if (e.proprios.any { it.id == id }) Campo(nome, "Nome do exercício") {
         nome = it
         if (it.isNotBlank()) mudar(e.copy(proprios = e.proprios.map { x -> if (x.id == id) x.copy(nome = it.trim()) else x }))
     }
-    Campo(nota, "Anotação (regulagem, pegada, cuidado…)", limite = 300) { nota = it; mudar(e.comNota(id, it)) }
     val recorde = melhor(feitas.flatMap { it.second })
     if (recorde == null) Texto("Ainda não há treino terminado com este exercício.", cor = c.fraca)
     else {
-        Cartao(destaque = true) {
-            Etiqueta("recorde")
-            Texto(recorde.texto(), 28, FontWeight.SemiBold)
-            Texto(data(feitas.first { recorde in it.second }.first) + " · " + if (feitas.size == 1) "feito 1 vez" else "feito ${feitas.size} vezes", 13, cor = c.fraca)
-        }
-        Cartao {
-            Etiqueta("evolução")
-            Grafico(remember(feitas) { pontos(feitas) }, unidade(feitas))
+        Column { Grafico(remember(feitas) { pontos(feitas) }, unidade(feitas)) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) {
+            Texto("Recorde em ${data(feitas.first { recorde in it.second }.first)}", 16, cor = c.fraca)
+            Texto(recorde.texto(), 16, FontWeight.SemiBold)
         }
     }
-    if (feitas.isNotEmpty()) Texto("Todas as vezes", 16, FontWeight.SemiBold)
+    Campo(nota, "Anotação (regulagem, pegada, cuidado…)", limite = 300) { nota = it; mudar(e.comNota(id, it)) }
+    if (feitas.isNotEmpty()) Texto("Todas as vezes", 18, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
     feitas.asReversed().take(quantas).forEach { (dia, series) ->
         Cartao {
             Etiqueta("${diaDaSemana(dia)}, ${data(dia)}")
             Texto(series.joinToString("\n") { it.completa() }, 13)
         }
     }
-    if (feitas.size > quantas) Pilula("Mostrar mais", Modifier.fillMaxWidth()) { quantas += 20 }
-    Pilula("Voltar", Modifier.fillMaxWidth(), aoTocar = voltar)
+    if (feitas.size > quantas) Toque("Mostrar mais") { quantas += 20 }
 }

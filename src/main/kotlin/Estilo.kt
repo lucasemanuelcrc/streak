@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -61,18 +63,19 @@ private val SORA = FontFamily(
 )
 
 @Composable
-fun Texto(texto: String, tamanho: Int = 15, peso: FontWeight = FontWeight.Normal, cor: Color = LocalCores.current.tinta, modifier: Modifier = Modifier) =
+fun Texto(texto: String, tamanho: Int = 15, peso: FontWeight = FontWeight.Normal, cor: Color = LocalCores.current.tinta, modifier: Modifier = Modifier, centro: Boolean = false) =
     Text(
         texto, modifier = modifier, color = cor, fontSize = tamanho.sp, fontWeight = peso, fontFamily = SORA,
         lineHeight = (tamanho * if (tamanho > 24) 1.1f else 1.4f).sp,
         letterSpacing = if (tamanho > 24) (-tamanho * 0.04f).sp else 0.sp,
+        textAlign = if (centro) TextAlign.Center else null,
     )
 
 @Composable
 fun Titulo(texto: String) = Texto(texto, 34, FontWeight.SemiBold)
 
 @Composable
-fun Etiqueta(texto: String) = Texto(texto, 12, cor = LocalCores.current.verde)
+fun Etiqueta(texto: String) = Texto(texto, 14, cor = LocalCores.current.verde)
 
 @Composable
 fun Cartao(modifier: Modifier = Modifier, destaque: Boolean = false, aoTocar: (() -> Unit)? = null, conteudo: @Composable ColumnScope.() -> Unit) {
@@ -80,7 +83,7 @@ fun Cartao(modifier: Modifier = Modifier, destaque: Boolean = false, aoTocar: ((
     val forma = RoundedCornerShape(16.dp)
     Column(
         modifier.fillMaxWidth().background(c.cartao, forma).border(1.dp, if (destaque) LASER else c.borda, forma)
-            .then(if (aoTocar != null) Modifier.clickable(onClick = aoTocar) else Modifier).padding(16.dp),
+            .then(if (aoTocar != null) Modifier.clip(forma).clickable(onClick = aoTocar) else Modifier).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = conteudo,
     )
@@ -116,15 +119,19 @@ private data class AoApertar(val tom: Color) : IndicationNodeFactory {
     }
 }
 
+/** [fundo] transparente deixa só o contorno, para a ação que não é a principal da tela. */
 @Composable
-fun Botao(texto: String, modifier: Modifier = Modifier, ativo: Boolean = true, aoTocar: () -> Unit) {
+fun Botao(texto: String, modifier: Modifier = Modifier, ativo: Boolean = true, fundo: Color = LocalCores.current.tinta, aoTocar: () -> Unit) {
     val c = LocalCores.current
+    val contorno = fundo == Color.Transparent
+    val letra = when { !ativo -> c.fraca; contorno -> c.tinta; fundo == LASER -> CLARO.tinta; else -> c.fundo }
     Box(
-        modifier.fillMaxWidth().heightIn(min = 54.dp)
-            .clickable(null, AoApertar(c.fundo), enabled = ativo, role = Role.Button, onClick = aoTocar)
-            .background(if (ativo) c.tinta else c.borda, CircleShape).padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 62.dp)
+            .clickable(null, AoApertar(letra), enabled = ativo, role = Role.Button, onClick = aoTocar)
+            .background(if (ativo) fundo else c.borda, CircleShape)
+            .then(if (contorno) Modifier.border(1.5.dp, c.borda, CircleShape) else Modifier).padding(horizontal = 24.dp, vertical = 8.dp),
         Alignment.Center,
-    ) { Texto(texto, 16, FontWeight.SemiBold, if (ativo) c.fundo else c.fraca) }
+    ) { Texto(texto, 17, FontWeight.SemiBold, letra, centro = true) }
 }
 
 @Composable
