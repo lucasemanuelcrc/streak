@@ -10,7 +10,7 @@ Só o que você informa ou registra: treinos, exercícios e anotações; peso, a
 
 ## Onde fica
 
-**No seu celular.** Sem conta, o app não envia esses dados a ninguém. Se a cópia de segurança do Android estiver ligada no aparelho, o próprio Android pode incluir os dados do app na cópia da sua conta Google.
+**No seu celular.** A foto vai reduzida para a cópia; uma versão um pouco maior fica só no aparelho, para você poder reajustar. Sem conta, o app não envia esses dados a ninguém. Se a cópia de segurança do Android estiver ligada no aparelho, o próprio Android pode incluir os dados do app na cópia da sua conta Google.
 
 **Na nuvem, só se você entrar com o Google.** O app usa o Firebase, do Google:
 

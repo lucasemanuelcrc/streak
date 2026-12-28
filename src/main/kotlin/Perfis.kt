@@ -59,20 +59,13 @@ private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrange
 }
 
 @Composable
-fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, trazer: () -> Unit, conta: @Composable () -> Unit, abrir: String = "", voltar: () -> Unit) = Pagina {
+fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, conta: @Composable () -> Unit, voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
     val context = LocalContext.current
-    var aberta by rememberSaveable { mutableStateOf(abrir) }
+    var aberta by rememberSaveable { mutableStateOf("") }
     Cabecalho("Configurações", voltar)
 
     Spacer(Modifier.height(8.dp))
-    Etiqueta("você")
-    Column {
-        Linha("Objetivo", p.objetivo?.nome.orEmpty()) { aberta = "objetivo" }
-        Linha("Corpo", p.corpo?.nome.orEmpty()) { aberta = "corpo" }
-        Linha("Peso e altura", listOfNotNull(p.peso?.let { "${num(it)} kg" }, p.altura?.let { "$it cm" }).joinToString(" · ")) { aberta = "medidas" }
-    }
-    Spacer(Modifier.height(16.dp))
     Etiqueta("treino")
     Column {
         Linha("Descanso padrão", tempo(p.descanso)) { aberta = "descanso" }
@@ -85,16 +78,28 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
         remember { Atalho.pedir(context) }?.let { Linha("Pôr o treino do dia na tela inicial", seta = false, aoTocar = it) }
     }
     if (Nuvem.ligada) conta()
-    Spacer(Modifier.height(16.dp))
-    Etiqueta("dados")
-    Column {
-        Linha("Salvar num arquivo", aoTocar = exportar)
-        Linha("Trazer de um arquivo", aoTocar = trazer)
-    }
     val versao = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Texto("Streak $versao. O app ajuda a registrar e não substitui um profissional de educação física.", 13, cor = c.fraca, modifier = Modifier.padding(top = 16.dp))
 
     val fechar = { aberta = "" }
+    when (aberta) {
+        "tema" -> Folha(fechar) { escolher ->
+            Texto("Aparência", 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 16.dp))
+            Tema.entries.forEach { Linha(it.nome, seta = false, marcada = it == (p.tema ?: Tema.CLARO)) { escolher { mudar(p.copy(tema = it)) } } }
+        }
+        "descanso" -> Folha(fechar) {
+            Texto("Descanso padrão", 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 16.dp))
+            fun descansar(s: Int) = mudar(p.copy(descanso = s.coerceIn(0, DESCANSO_MAX)))
+            Passo("Entre as séries", tempo(p.descanso), { descansar(p.descanso - 15) }) { descansar(p.descanso + 15) }
+            Texto("Vale para os exercícios que você incluir daqui em diante.", 13, cor = c.fraca, modifier = Modifier.padding(top = 14.dp))
+        }
+    }
+}
+
+/** Objetivo, corpo e medidas, abertos por cima de Meu perfil. */
+@Composable
+fun FolhaDoTreino(aberta: String, p: Perfil, mudar: (Perfil) -> Unit, fechar: () -> Unit) {
+    val c = LocalCores.current
     @Composable
     fun titulo(texto: String) = Texto(texto, 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 16.dp))
     @Composable
@@ -122,16 +127,6 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
             },
             confirmButton = { TextButton(fechar) { Texto("Pronto", cor = c.verde) } },
         )
-        "tema" -> Folha(fechar) { escolher ->
-            titulo("Aparência")
-            Tema.entries.forEach { Linha(it.nome, seta = false, marcada = it == (p.tema ?: Tema.CLARO)) { escolher { mudar(p.copy(tema = it)) } } }
-        }
-        "descanso" -> Folha(fechar) {
-            titulo("Descanso padrão")
-            fun descansar(s: Int) = mudar(p.copy(descanso = s.coerceIn(0, DESCANSO_MAX)))
-            Passo("Entre as séries", tempo(p.descanso), { descansar(p.descanso - 15) }) { descansar(p.descanso + 15) }
-            nota("Vale para os exercícios que você incluir daqui em diante.")
-        }
     }
 }
 

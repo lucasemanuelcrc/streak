@@ -43,7 +43,7 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, PERFIL, DADOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, PERFIL, MEU_PERFIL, DADOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
@@ -122,8 +122,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             var aba by rememberSaveable { mutableIntStateOf(0) }
             var abaSuplemento by rememberSaveable { mutableIntStateOf(0) }
-            // A folha que o Perfil pede às Configurações.
-            var folha by rememberSaveable { mutableStateOf("") }
             // A página aberta por cima da aba, entre as que não dependem de um item.
             var pagina by rememberSaveable { mutableStateOf<Onde?>(null) }
             var treinoAberto by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -303,11 +301,12 @@ class MainActivity : ComponentActivity() {
                                             aba = 1
                                         }
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
-                                        tela.onde == Onde.PERFIL -> TelaPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { folha = it; pagina = Onde.CONFIGURACOES }, { pagina = Onde.DADOS }) { pagina = null }
-                                        tela.onde == Onde.DADOS -> SeusDados(exportar, ::apagarConta) { pagina = Onde.PERFIL }
-                                        tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, exportar, trazer, {
+                                        tela.onde == Onde.PERFIL -> TelaPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { pagina = Onde.MEU_PERFIL }, { pagina = Onde.CONFIGURACOES }, { pagina = Onde.DADOS }) { pagina = null }
+                                        tela.onde == Onde.MEU_PERFIL -> MeuPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil) { pagina = Onde.PERFIL }
+                                        tela.onde == Onde.DADOS -> SeusDados(exportar, trazer, ::apagarConta) { pagina = Onde.PERFIL }
+                                        tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, {
                                             SecaoDaConta(tela.estado.copia?.quando, { entrar {} }, ::apagarConta)
-                                        }, folha) { pagina = Onde.PERFIL }
+                                        }) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.AGUA -> TelaSuplementos(tela.estado, abaSuplemento, { abaSuplemento = it }, ::mudar) { pagina = null }
                                         tela.onde == Onde.CORPO -> TelaCorpo(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
@@ -336,7 +335,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 achado?.let { a ->
-                        Confirmar("Achei ${a.tamanho()}. Nada do que já está aqui será apagado.", "Trazer", { achado = null }) {
+                        Confirmar("Trazer do arquivo", "Trazer", { achado = null }, "Achei ${a.tamanho()}. Nada do que já está aqui será apagado.", cai = false) {
                             val junto = estado.trazer(a)
                             mudar(junto.copy(perfil = junto.perfil ?: Perfil()))
                             chegando = false

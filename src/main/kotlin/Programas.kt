@@ -122,7 +122,7 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
         }
     }
     apagando?.let { p ->
-        Confirmar("Apagar “${p.nome}” e os treinos dele? O histórico continua.", "Apagar", { apagando = null }) {
+        Confirmar("Apagar o programa", "Apagar", { apagando = null }, "Os treinos dele vão junto. O histórico continua.", p.nome) {
             mudar(e.copy(programas = e.programas - p, treinos = e.treinos.filter { it.programa != p.id }))
         }
     }
@@ -252,7 +252,7 @@ fun TelaTreino(e: Estado, t: Treino, mudar: (Estado) -> Unit, comecar: () -> Uni
         }
         Linha("Apagar treino", seta = false) { escolher { apagando = true } }
     }
-    if (apagando) Confirmar("Apagar “${t.titulo(e.catalogo)}”? O histórico continua.", "Apagar", { apagando = false }) { mudar(e.copy(treinos = e.treinos - t)); voltar() }
+    if (apagando) Confirmar("Apagar o treino", "Apagar", { apagando = false }, "O histórico continua.", t.titulo(e.catalogo)) { mudar(e.copy(treinos = e.treinos - t)); voltar() }
 }
 
 /** Os dias do treino. Cada dia é de um treino só: ligar aqui desliga no outro. */
@@ -314,7 +314,7 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exerci
     val mudou = nome.trim() != original.nome || itens != original.itens
     Pagina {
         Cabecalho("Editar treino", { if (mudou) saindo = true else voltar() })
-        if (saindo) Confirmar("Sair sem salvar o que você mudou?", "Sair", { saindo = false }, voltar)
+        if (saindo) Confirmar("Sair sem salvar", "Sair", { saindo = false }, "O que você mudou se perde.", original.nome, aoConfirmar = voltar)
         Campo(nome, "Nome do treino") { nome = it }
         // shortcut: o guia só some com o treino completo; se pedirem para dispensar antes, um botão que desliga Programa.aprendendo.
         val tem = itens.mapNotNull { e.exercicio(it.exercicio)?.musculo }.groupingBy { it }.eachCount()

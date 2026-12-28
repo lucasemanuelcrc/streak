@@ -251,6 +251,13 @@ fun proximaHora(agora: LocalDateTime, hora: Int): LocalDateTime = agora.toLocalD
 fun dataDe(dia: Int, mes: Int, ano: Int, hoje: LocalDate): LocalDate =
     minOf(YearMonth.of(ano, mes).let { it.atDay(dia.coerceIn(1, it.lengthOfMonth())) }, hoje)
 
+/** O quadrado recortado de uma foto: [zoom] 1 é o maior que cabe; o centro nunca deixa o quadrado sair da imagem. */
+fun quadro(largura: Int, altura: Int, zoom: Float, cx: Float, cy: Float): Triple<Int, Int, Int> {
+    val menor = minOf(largura, altura)
+    val lado = (menor / zoom).toInt().coerceIn(1, menor)
+    return Triple((cx - lado / 2f).toInt().coerceIn(0, largura - lado), (cy - lado / 2f).toInt().coerceIn(0, altura - lado), lado)
+}
+
 fun idade(nascimento: LocalDate, hoje: LocalDate): Int = Period.between(nascimento, hoje).years
 
 fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))

@@ -228,7 +228,7 @@ fun Achados(la: Estado, trazer: () -> Unit, doZero: () -> Unit, voltar: () -> Un
     }
     Botao("Trazer para este celular", aoTocar = trazer)
     Toque("Começar do zero") { confirmando = true }
-    if (confirmando) Confirmar("A cópia que está na nuvem será apagada, com ${la.tamanho()}. Não dá para desfazer.", "Apagar e começar", { confirmando = false }, doZero)
+    if (confirmando) Confirmar("Começar do zero", "Apagar e começar", { confirmando = false }, "A cópia que está na nuvem será apagada, com ${la.tamanho()}. Não dá para desfazer.", aoConfirmar = doZero)
 }
 
 /** A conta em Configurações. [salva] é quando a cópia ficou em dia pela última vez. */
@@ -261,6 +261,6 @@ fun SecaoDaConta(salva: Long?, entrar: () -> Unit, apagar: () -> Unit) {
             Linha("Sair", detalhe = "Os treinos continuam neste celular", seta = false) { escolher { Nuvem.sair() } }
             Linha("Apagar a conta", detalhe = "Apaga também a cópia na nuvem", seta = false) { aberta = "apagar" }
         }
-        "apagar" -> Confirmar("A cópia na nuvem e a sua conta no Streak serão apagadas. Os treinos continuam neste celular, e a sua conta Google não muda.", "Apagar", fechar, apagar)
+        "apagar" -> Confirmar("Apagar a conta", "Apagar", fechar, "A cópia na nuvem e a sua conta no Streak serão apagadas. Os treinos continuam neste celular, e a sua conta Google não muda.", aoConfirmar = apagar)
     }
 }

@@ -166,7 +166,7 @@ fun Musculos(e: Estado, voltar: () -> Unit) = Pagina {
     val peito = porMusculo[Musculo.PEITO] ?: 0
     val costas = porMusculo[Musculo.COSTAS] ?: 0
     if (maxOf(peito, costas) >= 6 && maxOf(peito, costas) >= 2 * minOf(peito, costas))
-        Texto("O fio está torto: " + if (peito > costas) "muito peito, pouca costa." else "muita costa, pouco peito.", modifier = Modifier.padding(top = 16.dp))
+        Texto("O fio está torto: " + if (peito > costas) "muito peito, poucas costas." else "muitas costas, pouco peito.", modifier = Modifier.padding(top = 16.dp))
 }
 
 @Composable
@@ -280,7 +280,7 @@ fun TelaSessao(e: Estado, s: Sessao, criar: (Exercicio) -> Unit, salvar: (Sessao
     }
     Pagina {
         Cabecalho(s.nome, { if (nova == s) voltar() else saindo = true })
-        if (saindo) Confirmar("Sair sem salvar as correções?", "Sair", { saindo = false }, voltar)
+        if (saindo) Confirmar("Sair sem salvar", "Sair", { saindo = false }, "As correções se perdem.", s.nome, aoConfirmar = voltar)
         Texto((if (s.fim > 0) "${(s.fim - s.inicio) / 60_000} min · " else "") + "toque numa série para corrigir", cor = LocalCores.current.fraca)
         Cartao {
             Passo("Dia", "${diaDaSemana(dia).take(3)}, ${data(dia)}", { dia = dia.minusDays(1) }) { if (dia < LocalDate.now()) dia = dia.plusDays(1) }
@@ -299,7 +299,7 @@ fun TelaSessao(e: Estado, s: Sessao, criar: (Exercicio) -> Unit, salvar: (Sessao
         Campo(nota, "Anotação do treino", limite = 300) { nota = it }
         Botao("Salvar correções", ativo = nova != s && series.isNotEmpty()) { salvar(nova) }
         Toque("Apagar treino") { apagando = true }
-        if (apagando) Confirmar("Apagar este treino do histórico? Não dá para desfazer.", "Apagar", { apagando = false }, apagar)
+        if (apagando) Confirmar("Apagar do histórico", "Apagar", { apagando = false }, "${diaDaSemana(s.dia)}, ${data(s.dia)} · não dá para desfazer", s.nome, aoConfirmar = apagar)
         mexendo?.let { i ->
             series.getOrNull(i)?.let { serie ->
                 CorrigirSerie(serie, { mexendo = null }) { certa -> trocar(series.take(i) + listOfNotNull(certa) + series.drop(i + 1)) }

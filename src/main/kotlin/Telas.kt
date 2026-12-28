@@ -1,5 +1,6 @@
 package app.streak
 
+import androidx.compose.ui.draw.rotate
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.activity.compose.BackHandler
@@ -69,13 +70,21 @@ fun Fileira(conteudo: @Composable () -> Unit) = FlowRow(horizontalArrangement = 
 fun Peso(altura: Int, modifier: Modifier = Modifier) =
     Image(painterResource(R.drawable.peso), null, modifier.height(altura.dp).aspectRatio(24f / 35), colorFilter = ColorFilter.tint(LocalCores.current.tinta))
 
+/** A confirmação, numa folha: o peso se solta do fio quando algo vai embora. */
 @Composable
-fun Confirmar(pergunta: String, sim: String, aoFechar: () -> Unit, aoConfirmar: () -> Unit) = AlertDialog(
-    onDismissRequest = aoFechar,
-    text = { Texto(pergunta, cor = LocalCores.current.tinta) },
-    confirmButton = { TextButton({ aoFechar(); aoConfirmar() }) { Texto(sim, cor = LocalCores.current.verde) } },
-    dismissButton = { TextButton(aoFechar) { Texto("Cancelar", cor = LocalCores.current.fraca) } },
-)
+fun Confirmar(titulo: String, sim: String, aoFechar: () -> Unit, detalhe: String, nome: String = "", cai: Boolean = true, aoConfirmar: () -> Unit) = Folha(aoFechar) { escolher ->
+    val c = LocalCores.current
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.width(2.dp).height(30.dp).background(LASER))
+        Spacer(Modifier.height(if (cai) 18.dp else 0.dp))
+        Peso(64, Modifier.rotate(if (cai) 14f else 0f))
+        Texto(titulo, 16, cor = c.fraca, modifier = Modifier.padding(top = 20.dp), centro = true)
+        if (nome.isNotEmpty()) Texto(nome, 30, FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp), centro = true)
+        Texto(detalhe, 14, cor = c.fraca, modifier = Modifier.padding(top = 10.dp, bottom = 24.dp), centro = true)
+        Botao(sim) { escolher(aoConfirmar) }
+        Toque("Cancelar") { escolher {} }
+    }
+}
 
 @Composable
 private fun Redondo(sinal: String, nome: String, aoTocar: () -> Unit) =
@@ -167,7 +176,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
     } else if (vendo != null) vendo?.let { detalhe(it) { vendo = null } } else PaginaCheia(fio = tudoFeito || itens.isEmpty()) { altura ->
         val c = LocalCores.current
         var saindo by remember { mutableStateOf(false) }
-        if (saindo) Confirmar("Descartar este treino e as séries marcadas?", "Descartar", { saindo = false }, descartar)
+        if (saindo) Confirmar("Descartar o treino", "Descartar", { saindo = false }, "As séries marcadas se perdem.", andamento.nome, aoConfirmar = descartar)
         if (itens.isEmpty()) {
             Rolavel { Pendurado(altura, andamento.nome, "Escolha os exercícios conforme for treinando") }
             Column {
