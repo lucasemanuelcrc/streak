@@ -63,7 +63,8 @@ fun TelaAgua(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaChe
                 )
             }
             Texto(litros(bebido), 52, FontWeight.SemiBold, modifier = Modifier.padding(top = 24.dp).chega(bebido))
-            Seletor(if (bebido >= meta) "Meta de ${litros(meta)} cumprida" else "de ${litros(meta)}") { ajustando = true }
+            // Só informa: a meta se muda pela engrenagem.
+            Texto(if (bebido >= meta) "Meta de ${litros(meta)} cumprida" else "de ${litros(meta)}", 16, cor = c.fraca)
         }
         val cumpridos = remember(e.agua) { e.agua.filter { it.ml >= it.meta }.map { it.dia }.toSet() }
         Semana(cumpridos, hoje, "Dias desta semana com a meta de água cumprida", Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp, bottom = 26.dp))
