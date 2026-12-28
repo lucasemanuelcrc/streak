@@ -177,7 +177,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         val atual = if (escolhido in itens.indices) escolhido else proximoDe(itens, andamento.series, ultimo)?.let(itens::indexOf) ?: itens.lastIndex
         val item = itens[atual]
         val bloco = blocos(itens).first { item in it }
-        val exercicio = e.catalogo.find { it.id == item.exercicio }
+        val exercicio = e.exercicio(item.exercicio)
         val feitasAqui = andamento.series.filter { it.exercicio == item.exercicio }
         val sugestao = remember(e.sessoes, item, exercicio) { sugerir(item, exercicio?.salto ?: 2.5, ultimaVez(e.sessoes, item.exercicio)) }
         val tipo = item.tipos.getOrElse(feitasAqui.size) { Tipo.NORMAL }
@@ -189,6 +189,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         var digitando by remember { mutableStateOf<String?>(null) }
         var menu by remember { mutableStateOf(false) }
         var trocando by remember { mutableStateOf(false) }
+        var ensinando by remember { mutableStateOf(false) }
 
         Rolavel {
             Box {
@@ -245,6 +246,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         if (menu) Folha({ menu = false }) { escolher ->
             Linha("Trocar de exercício", "${atual + 1} de ${itens.size}") { escolher { trocando = true } }
             if (!tudoFeito) Linha("Tipo da série", tipo.nome) { escolher { trocandoTipo = true } }
+            if (!tudoFeito && item.exercicio in COMO_FAZER) Linha("Como fazer") { escolher { ensinando = true } }
             if (!tudoFeito) Linha("Detalhes e anotação") { escolher { vendo = item.exercicio } }
             if (andamento.series.isNotEmpty()) Linha("Desfazer a última série", seta = false) {
                 escolher { escolhido = ultimo; mudar(andamento.copy(series = andamento.series.dropLast(1), descansoAte = 0)) }
@@ -253,9 +255,10 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
             if (andamento.series.isNotEmpty()) Linha("Terminar treino", seta = false) { escolher(terminar) }
             Linha("Descartar treino", seta = false) { escolher { if (andamento.series.isEmpty()) descartar() else saindo = true } }
         }
+        if (ensinando && exercicio != null) FolhaComoFazer(exercicio) { ensinando = false }
         if (trocando) Folha({ trocando = false }) { escolher ->
             itens.forEachIndexed { i, x ->
-                Linha(e.nomeDe(x.exercicio), if (falta(x)) "${feitas[x.exercicio] ?: 0} de ${x.tipos.size}" else "feito", seta = false) { escolher { escolhido = i } }
+                Linha(e.nomeDe(x.exercicio), if (falta(x)) "${feitas[x.exercicio] ?: 0} de ${x.tipos.size}" else "feito", seta = false, antes = { Mini(e.exercicio(x.exercicio)) }) { escolher { escolhido = i } }
             }
             Linha("Incluir exercício") { escolher { incluindo = true } }
         }

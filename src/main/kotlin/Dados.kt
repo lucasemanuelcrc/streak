@@ -129,9 +129,12 @@ data class Estado(
 ) {
     val catalogo by lazy {
         val saltos = notas.associate { it.exercicio to it.salto }
-        (CATALOGO + proprios).map { x -> saltos[x.id]?.let { x.copy(salto = it) } ?: x }
+        // O id dos exercícios criados na 0.1 é o nome, que o catálogo pode ter ganhado depois: vale o seu.
+        val seus = proprios.map { it.id }.toSet()
+        (CATALOGO.filter { it.id !in seus } + proprios).map { x -> saltos[x.id]?.let { x.copy(salto = it) } ?: x }
     }
-    private val nomes by lazy { catalogo.associate { it.id to it.nome } }
+    private val porId by lazy { catalogo.associateBy { it.id } }
+    fun exercicio(id: String) = porId[id]
     val ativo get() = programas.find { it.ativo }
     fun treinosDe(programa: Long) = treinos.filter { it.programa == programa }.sortedBy { it.ordem }
     fun notaDe(exercicio: String) = notas.find { it.exercicio == exercicio }?.texto.orEmpty()
@@ -157,7 +160,7 @@ data class Estado(
         val item = Item(exercicio, descanso = perfil?.descanso ?: 90)
         return perfil?.objetivo?.let { item.copy(min = it.min, max = it.max) } ?: item
     }
-    fun nomeDe(exercicio: String) = nomes[exercicio] ?: exercicio
+    fun nomeDe(exercicio: String) = porId[exercicio]?.nome ?: exercicio
 
     /** Junta o que veio de um arquivo. O que já está aqui fica como está: só entra o que falta. */
     fun trazer(de: Estado): Estado {

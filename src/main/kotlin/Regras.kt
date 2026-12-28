@@ -9,8 +9,8 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 enum class Musculo(val nome: String) {
-    PEITO("Peito"), COSTAS("Costas"), OMBROS("Ombros"), BICEPS("Bíceps"), TRICEPS("Tríceps"),
-    PERNAS("Quadríceps"), POSTERIOR("Posterior"), GLUTEOS("Glúteos"), PANTURRILHA("Panturrilha"), ABDOMEN("Abdômen")
+    PEITO("Peito"), COSTAS("Costas"), OMBROS("Ombros"), BICEPS("Bíceps"), TRICEPS("Tríceps"), ANTEBRACO("Antebraço"),
+    PERNAS("Quadríceps"), POSTERIOR("Posterior"), GLUTEOS("Glúteos"), ADUTORES("Adutores"), PANTURRILHA("Panturrilha"), ABDOMEN("Abdômen")
 }
 
 enum class Equipamento(val nome: String) {
@@ -316,31 +316,4 @@ fun seriesPorMusculo(sessoes: List<Sessao>, catalogo: List<Exercicio>, hoje: Loc
     val de = catalogo.associate { it.id to it.musculo }
     return sessoes.filter { it.dia > hoje.minusDays(7) }.flatMap { it.series }.filter { it.tipo.principal }
         .mapNotNull { de[it.exercicio] }.groupingBy { it }.eachCount()
-}
-
-private fun ex(m: Musculo, e: Equipamento, vararg nomes: String) =
-    nomes.map { Exercicio(it, m, when (e) { Equipamento.CORPO -> 0.0; Equipamento.HALTER -> 2.0; else -> 2.5 }, e) }
-
-/** O id de um exercício do catálogo é o nome com que ele nasceu: se o nome mudar, o id fica. */
-val CATALOGO: List<Exercicio> = run {
-    val barra = Equipamento.BARRA
-    val halter = Equipamento.HALTER
-    val maquina = Equipamento.MAQUINA
-    val polia = Equipamento.POLIA
-    val corpo = Equipamento.CORPO
-    ex(Musculo.PEITO, barra, "Supino reto") + ex(Musculo.PEITO, halter, "Supino inclinado halter", "Crucifixo") +
-        ex(Musculo.PEITO, maquina, "Supino máquina") + ex(Musculo.PEITO, polia, "Crossover") + ex(Musculo.PEITO, corpo, "Flexão") +
-        ex(Musculo.COSTAS, polia, "Puxada frente", "Remada baixa") + ex(Musculo.COSTAS, barra, "Remada curvada", "Levantamento terra") +
-        ex(Musculo.COSTAS, halter, "Remada unilateral") + ex(Musculo.COSTAS, corpo, "Barra fixa") +
-        ex(Musculo.OMBROS, halter, "Desenvolvimento", "Elevação lateral", "Elevação frontal") + ex(Musculo.OMBROS, maquina, "Crucifixo inverso") +
-        ex(Musculo.BICEPS, barra, "Rosca direta", "Rosca Scott") + ex(Musculo.BICEPS, halter, "Rosca alternada", "Rosca martelo") +
-        ex(Musculo.TRICEPS, polia, "Tríceps polia", "Tríceps corda") + ex(Musculo.TRICEPS, barra, "Tríceps testa") +
-        ex(Musculo.TRICEPS, halter, "Tríceps francês") +
-        ex(Musculo.PERNAS, barra, "Agachamento livre") + ex(Musculo.PERNAS, maquina, "Leg press", "Cadeira extensora", "Agachamento hack") +
-        ex(Musculo.PERNAS, halter, "Avanço") +
-        ex(Musculo.POSTERIOR, maquina, "Mesa flexora", "Cadeira flexora") + ex(Musculo.POSTERIOR, barra, "Stiff") +
-        ex(Musculo.GLUTEOS, barra, "Elevação pélvica") + ex(Musculo.GLUTEOS, maquina, "Cadeira abdutora") +
-        ex(Musculo.GLUTEOS, polia, "Glúteo na polia") +
-        ex(Musculo.PANTURRILHA, maquina, "Panturrilha em pé", "Panturrilha sentado") +
-        ex(Musculo.ABDOMEN, corpo, "Abdominal", "Prancha", "Elevação de pernas")
 }

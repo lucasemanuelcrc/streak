@@ -330,7 +330,8 @@ private fun CorrigirSerie(serie: Serie, fechar: () -> Unit, pronto: (Serie?) -> 
 @Composable
 fun TelaExercicio(e: Estado, id: String, mudar: (Estado) -> Unit, voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
-    val exercicio = e.catalogo.find { it.id == id }
+    val exercicio = e.exercicio(id)
+    var ensinando by remember { mutableStateOf(false) }
     val feitas = remember(e.sessoes, id) { vezes(e.sessoes, id) }
     var nota by rememberSaveable { mutableStateOf(e.notaDe(id)) }
     var nome by rememberSaveable { mutableStateOf(e.nomeDe(id)) }
@@ -343,13 +344,18 @@ fun TelaExercicio(e: Estado, id: String, mudar: (Estado) -> Unit, voltar: () -> 
         if (it.isNotBlank()) mudar(e.copy(proprios = e.proprios.map { x -> if (x.id == id) x.copy(nome = it.trim()) else x }))
     }
     val recorde = melhor(feitas.flatMap { it.second })
-    if (recorde == null) Texto("Ainda não há treino terminado com este exercício.", cor = c.fraca)
+    // Sem histórico, o que interessa é aprender; com ele, a evolução vem primeiro e o como fazer fica a um toque.
+    if (recorde == null) { if (exercicio != null) Passos(exercicio) }
     else {
         Column { Grafico(remember(feitas) { pontos(feitas) }, unidade(feitas)) }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.SpaceBetween) {
             Texto("Recorde em ${data(feitas.first { recorde in it.second }.first)}", 16, cor = c.fraca)
             Texto(recorde.texto(), 16, FontWeight.SemiBold)
         }
+    }
+    if (recorde != null && exercicio != null && id in COMO_FAZER) {
+        Linha("Como fazer") { ensinando = true }
+        if (ensinando) FolhaComoFazer(exercicio) { ensinando = false }
     }
     if (exercicio != null && exercicio.salto > 0) {
         fun subir(lado: Int) = SALTOS.getOrNull(SALTOS.indexOfFirst { it >= exercicio.salto } + lado)?.let { mudar(e.comSalto(id, it)) } ?: Unit

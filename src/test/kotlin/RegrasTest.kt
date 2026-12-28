@@ -3,6 +3,7 @@ package app.streak
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -197,7 +198,25 @@ class RegrasTest {
         listOf("", "{}", "[]", "oi", """{"versao":99}""").forEach { assertThrows(Exception::class.java) { estadoDe(it) } }
     }
 
+    @Test fun todoExercicioTemDesenhoEPassos() {
+        assertEquals(CATALOGO.size, COMO_FAZER.size)
+        CATALOGO.forEach { x ->
+            val como = COMO_FAZER.getValue(x.id)
+            assertEquals(x.nome, 3, como.passos.size)
+            val m = movimento(como.figura)
+            val escala = m.ini["escala"]?.first() ?: 1f
+            // o corpo inteiro cabe no quadro durante todo o movimento
+            for (i in 0..8) corpos(m.em(i / 8f), m.frente).run { (direito + centro + esquerdo.orEmpty()).values + m.alvo(this) }.forEach {
+                val (px, py) = 100 + (it.x - 100) * escala to 98 + (it.y - 98) * escala
+                assertTrue("${x.nome}: $px, $py", px in 8f..192f && py in 8f..190f)
+            }
+        }
+    }
+
     @Test fun cargaSobeNoPassoDoExercicio() {
+        // exercício seu com o mesmo id de um do catálogo não aparece duas vezes
+        val seu = Exercicio("Supino declinado", Musculo.PEITO)
+        assertEquals(listOf(seu), Estado(proprios = listOf(seu)).catalogo.filter { it.id == seu.id })
         val e = Estado(notas = listOf(Nota("Supino reto", "")))
         assertEquals(2.5, e.catalogo.first { it.id == "Supino reto" }.salto, 0.0)
         val mudado = e.comSalto("Supino reto", 5.0).comNota("Supino reto", "banco 3").comNota("Supino reto", "")

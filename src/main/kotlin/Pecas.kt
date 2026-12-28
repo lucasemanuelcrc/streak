@@ -116,10 +116,11 @@ fun Seletor(texto: String, modifier: Modifier = Modifier, aoTocar: () -> Unit) =
 
 /** Uma linha de lista que abre outra coisa. */
 @Composable
-fun Linha(rotulo: String, valor: String = "", detalhe: String = "", seta: Boolean = true, marcada: Boolean = false, aoTocar: () -> Unit) {
+fun Linha(rotulo: String, valor: String = "", detalhe: String = "", seta: Boolean = true, marcada: Boolean = false, antes: @Composable () -> Unit = {}, aoTocar: () -> Unit) {
     val c = LocalCores.current
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = aoTocar)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            antes()
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Texto(rotulo, 16)
                 if (detalhe.isNotEmpty()) Texto(detalhe, 13, cor = c.fraca)
@@ -157,11 +158,14 @@ fun Folha(aoFechar: () -> Unit, conteudo: @Composable ColumnScope.(escolher: (()
     var escolheu by remember { mutableStateOf(false) }
     ModalBottomSheet(aoFechar, sheetState = folha, containerColor = c.cartao, contentColor = c.tinta, dragHandle = { BottomSheetDefaults.DragHandle(color = c.fraca) }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
-            conteudo { acao ->
-                if (!escolheu) {
-                    escolheu = true
-                    acao()
-                    escopo.launch { folha.hide() }.invokeOnCompletion { aoFechar() }
+            // Os desenhos se recortam contra o fundo, que aqui é o da folha.
+            CompositionLocalProvider(LocalCores provides c.copy(fundo = c.cartao)) {
+                conteudo { acao ->
+                    if (!escolheu) {
+                        escolheu = true
+                        acao()
+                        escopo.launch { folha.hide() }.invokeOnCompletion { aoFechar() }
+                    }
                 }
             }
         }

@@ -180,7 +180,7 @@ fun TelaTreino(e: Estado, t: Treino, mudar: (Estado) -> Unit, comecar: () -> Uni
             Column {
                 blocos(t.itens).forEach { bloco ->
                     if (bloco.size > 1) { Spacer(Modifier.height(12.dp)); Etiqueta(nomeDoBloco(bloco.size)) }
-                    bloco.forEach { Linha(e.nomeDe(it.exercicio), "${it.principais} × ${it.min}–${it.max}") { abrirExercicio(it.exercicio) } }
+                    bloco.forEach { Linha(e.nomeDe(it.exercicio), "${it.principais} × ${it.min}–${it.max}", antes = { Mini(e.exercicio(it.exercicio)) }) { abrirExercicio(it.exercicio) } }
                 }
             }
         }
@@ -296,6 +296,15 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exerci
     }
 }
 
+/** O desenho pequeno ao lado do nome. [ver] abre o como fazer. */
+@Composable
+fun Mini(x: Exercicio?, ver: (() -> Unit)? = null) {
+    val como = COMO_FAZER[x?.id]
+    val area = Modifier.size(52.dp)
+    if (x == null || como == null) return Spacer(area)
+    Miniatura(como.figura, x.equipamento, if (ver == null) area else area.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Como fazer", role = Role.Button, onClick = ver).semantics { contentDescription = "Como fazer ${x.nome}" })
+}
+
 @Composable
 fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: () -> Unit, adicionar: (List<String>) -> Unit) = Column {
     BackHandler(onBack = voltar) // aqui, porque o cabeçalho sai da lista ao rolar
@@ -303,6 +312,8 @@ fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: (
     var musculo by rememberSaveable { mutableStateOf<Musculo?>(null) }
     var equipamento by rememberSaveable { mutableStateOf<Equipamento?>(null) }
     var marcados by remember { mutableStateOf(emptyList<String>()) }
+    var vendo by remember { mutableStateOf<Exercicio?>(null) }
+    vendo?.let { FolhaComoFazer(it) { vendo = null } }
 
     Box(Modifier.weight(1f)) {
         val novo = texto.trim()
@@ -334,9 +345,12 @@ fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: (
                     texto = ""
                 }
             }
-            items(achados) {
-                val marcado = it.id in marcados
-                Linha(it.nome, seta = false, marcada = marcado) { marcados = if (marcado) marcados - it.id else marcados + it.id }
+            achados.groupBy { it.musculo }.forEach { (grupo, lista) ->
+                item(grupo) { Box(Modifier.padding(top = 24.dp)) { Etiqueta(grupo.nome) } }
+                items(lista, { it.id }, { "exercicio" }) {
+                    val marcado = it.id in marcados
+                    Linha(it.nome, seta = false, marcada = marcado, antes = { Mini(it) { vendo = it } }) { marcados = if (marcado) marcados - it.id else marcados + it.id }
+                }
             }
         }
     }
