@@ -7,22 +7,75 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.*
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
-private val ABAS = listOf("Hoje", "Treinos", "Evolução")
+private val ABAS = listOf("Hoje", "Treinos", "Evolução", "Você")
+
+/** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
+private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, VOCE, NOVO_PROGRAMA, PROGRAMA, EDITOR, HISTORICO, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private val NAS_ABAS = Onde.HOJE..Onde.VOCE
+
+/** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
+private class Tela(
+    val onde: Onde, val estado: Estado, val andamento: Andamento?, val feito: Sessao?, val treino: Treino?, val programa: Programa?,
+    val sessao: Sessao?, val exercicio: String?, val itensFeitos: String,
+)
+
+/** Começa rápido e termina suave: o grosso do movimento sai nos primeiros quadros, para o toque parecer imediato. */
+private val PRONTO = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
+/** Uma tela esmaece enquanto a outra entra deslizando de leve, no sentido da navegação. */
+private fun passagem(de: Onde, para: Onde): ContentTransform {
+    val lado = if (para > de) 1 else -1
+    return ContentTransform(
+        fadeIn(tween(150)) + slideInHorizontally(tween(220, easing = PRONTO)) { lado * it / 8 },
+        fadeOut(tween(60)) + slideOutHorizontally(tween(220, easing = PRONTO)) { -lado * it / 8 },
+        sizeTransform = null,
+    )
+}
+
+private suspend fun PointerInputScope.semToque() = awaitPointerEventScope {
+    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+}
+
+/** A barra de baixo, com a linha verde que desliza até a aba escolhida. */
+@Composable
+private fun Barra(aba: Int, trocar: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().background(CLARO.cartao)) {
+    val largura = maxWidth / ABAS.size
+    val x by animateDpAsState(largura * aba, tween(220, easing = PRONTO), label = "linha")
+    Row {
+        ABAS.forEachIndexed { i, nome ->
+            val letra by animateColorAsState(if (i == aba) CLARO.tinta else CLARO.fraca, tween(120), label = "letra")
+            Box(Modifier.weight(1f).selectable(i == aba, role = Role.Tab) { trocar(i) }, Alignment.Center) {
+                Texto(nome, 13, if (i == aba) FontWeight.SemiBold else FontWeight.Normal, letra, Modifier.padding(vertical = 15.dp))
+            }
+        }
+    }
+    Box(Modifier.offset { IntOffset((x + largura * 0.15f).roundToPx(), 0) }.width(largura * 0.7f).height(2.dp).background(LASER))
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,6 +84,8 @@ class MainActivity : ComponentActivity() {
         var estado by mutableStateOf(cofre.ler())
         fun mudar(novo: Estado) {
             cofre.gravar(estado, novo)
+            val ate = novo.andamento?.descansoAte ?: 0
+            if (ate != (estado.andamento?.descansoAte ?: 0)) Aviso.agendar(this, ate)
             estado = novo
         }
 
@@ -39,12 +94,20 @@ class MainActivity : ComponentActivity() {
             var criandoPrograma by rememberSaveable { mutableStateOf(false) }
             var programaAberto by rememberSaveable { mutableStateOf<Long?>(null) }
             var treinoAberto by rememberSaveable { mutableStateOf<Long?>(null) }
+            var resumoDe by rememberSaveable { mutableStateOf<Long?>(null) }
+            // Como os exercícios terminaram, para oferecer salvar no treino. Texto, para sobreviver à recriação da tela.
+            var itensFeitos by rememberSaveable { mutableStateOf("") }
+            var noHistorico by rememberSaveable { mutableStateOf(false) }
+            var mes by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
+            var sessaoAberta by rememberSaveable { mutableStateOf<Long?>(null) }
+            var exercicioAberto by rememberSaveable { mutableStateOf<String?>(null) }
+            var chegando by rememberSaveable { mutableStateOf(estado.perfil == null && estado.programas.isEmpty() && estado.sessoes.isEmpty() && estado.andamento == null) }
             val andamento = estado.andamento
+            val sessao = estado.sessoes.find { it.id == sessaoAberta }
+            val feito = estado.sessoes.find { it.id == resumoDe }
             val programa = estado.programas.find { it.id == programaAberto }
             val treino = estado.treinos.find { it.id == treinoAberto }
             val treinando = andamento != null
-            // O treino é em modo escuro, para a academia.
-            val cores = if (treinando) ESCURO else CLARO
             LaunchedEffect(treinando) {
                 val barras = if (treinando) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
                 enableEdgeToEdge(barras, barras)
@@ -53,61 +116,135 @@ class MainActivity : ComponentActivity() {
             fun comecar(t: Treino?) = mudar(estado.copy(andamento = Andamento(t?.id, t?.nome ?: "Treino livre", LocalDate.now(), System.currentTimeMillis(), t?.itens.orEmpty())))
             fun criar(x: Exercicio) = mudar(estado.copy(proprios = estado.proprios + x))
 
-            CompositionLocalProvider(LocalCores provides cores) {
-                MaterialTheme(if (treinando) darkColorScheme(primary = LASER) else lightColorScheme(primary = CLARO.verde)) {
-                    Column(Modifier.fillMaxSize().background(cores.fundo).safeDrawingPadding()) {
-                        Box(Modifier.weight(1f)) {
-                            when {
-                                andamento != null -> Treinando(
-                                    estado, andamento,
-                                    mudar = { mudar(estado.copy(andamento = it)) },
-                                    criar = ::criar,
-                                    terminar = {
-                                        val feita = Sessao(novoId(), andamento.dia, andamento.treino, andamento.nome, andamento.inicio, System.currentTimeMillis(), andamento.series)
-                                        mudar(estado.copy(sessoes = estado.sessoes + feita, andamento = null))
-                                        programaAberto = null
-                                        aba = 2
-                                    },
-                                    descartar = { mudar(estado.copy(andamento = null)) },
-                                )
-                                treino != null -> Editor(
-                                    estado, treino,
-                                    salvar = { t -> mudar(estado.copy(treinos = estado.treinos.map { if (it.id == t.id) t else it })); treinoAberto = null },
-                                    apagar = { mudar(estado.copy(treinos = estado.treinos - treino)); treinoAberto = null },
-                                    criar = ::criar,
-                                    voltar = { treinoAberto = null },
-                                )
-                                criandoPrograma -> NovoPrograma({ criandoPrograma = false }) { divisao, nome ->
-                                    val p = Programa(novoId(), nome, divisao, LocalDate.now(), ativo = estado.ativo == null)
-                                    val vazios = divisao.treinos.mapIndexed { i, t -> Treino(novoId(), p.id, t, i, bits(divisao.dias[i])) }
-                                    mudar(estado.copy(programas = estado.programas + p, treinos = estado.treinos + vazios))
-                                    criandoPrograma = false
-                                    aba = 1
-                                    programaAberto = p.id
-                                }
-                                programa != null -> TelaPrograma(estado, programa, ::mudar, { treinoAberto = it.id }, ::comecar) { programaAberto = null }
-                                aba == 0 -> Hoje(estado, ::comecar, { if (estado.programas.isEmpty()) criandoPrograma = true else aba = 1 }) { p ->
-                                    mudar(estado.copy(programas = estado.programas.map { if (it.id == p.id) p else it }))
-                                }
-                                aba == 1 -> Programas(estado, { programaAberto = it.id }, { criandoPrograma = true }, ::mudar)
-                                else -> Evolucao(estado, { exportar(estado) })
-                            }
-                        }
-                        if (!treinando && treino == null && programa == null && !criandoPrograma) Row(Modifier.fillMaxWidth().background(cores.cartao)) {
-                            ABAS.forEachIndexed { i, nome ->
-                                Column(
-                                    Modifier.weight(1f).clickable(role = Role.Tab) { aba = i },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Box(Modifier.fillMaxWidth(0.7f).height(2.dp).background(if (i == aba) LASER else cores.cartao))
-                                    Texto(nome, 13, if (i == aba) FontWeight.SemiBold else FontWeight.Normal, if (i == aba) cores.tinta else cores.fraca, Modifier.padding(vertical = 14.dp))
+            fun mudarPerfil(p: Perfil) = mudar(estado.copy(perfil = p))
+            val detalhe: @Composable (String, () -> Unit) -> Unit = { id, voltar -> TelaExercicio(estado, id, ::mudar, voltar) }
+
+            val aberta = when {
+                andamento != null -> Onde.TREINANDO
+                feito != null -> Onde.RESUMO
+                chegando -> Onde.BOAS_VINDAS
+                exercicioAberto != null -> Onde.EXERCICIO
+                sessao != null -> Onde.SESSAO
+                treino != null -> Onde.EDITOR
+                criandoPrograma -> Onde.NOVO_PROGRAMA
+                programa != null -> Onde.PROGRAMA
+                noHistorico -> Onde.HISTORICO
+                else -> Onde.entries[Onde.HOJE.ordinal + aba]
+            }
+            val agora = Tela(aberta, estado, andamento, feito, treino, programa, sessao, exercicioAberto, itensFeitos)
+            val guardado = rememberSaveableStateHolder()
+            // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
+            val fundo = animateColorAsState(if (treinando) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo") // o treino é escuro, para a academia
+
+            Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding()) {
+                AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(initialState, targetState) }, label = "tela") { onde ->
+                    // A tela que está saindo fica como estava e não aceita toque, para um toque duplo não repetir a ação.
+                    val foto = remember { arrayOf(agora) }
+                    val saindo = onde != aberta
+                    if (!saindo) foto[0] = agora
+                    val tela = foto[0]
+                    val andamento = tela.andamento
+                    val feito = tela.feito
+                    val treino = tela.treino
+                    val programa = tela.programa
+                    val sessao = tela.sessao
+                    val exercicio = tela.exercicio
+                    val escura = andamento != null
+                    val cores = if (escura) ESCURO else CLARO
+                    val tema = if (escura) darkColorScheme(primary = LASER, surfaceContainerHigh = cores.cartao) else lightColorScheme(primary = cores.verde, surfaceContainerHigh = cores.cartao)
+                    // key: voltar e abrir outro item antes de a animação acabar não reaproveita os campos do anterior.
+                    key(andamento?.inicio, feito?.id, treino?.id, programa?.id, sessao?.id, exercicio) {
+                        CompositionLocalProvider(LocalCores provides cores) {
+                            MaterialTheme(tema) {
+                                Box(if (saindo) Modifier.pointerInput(Unit) { semToque() } else Modifier) {
+                                    when {
+                                        tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil) {
+                                            if (estado.perfil == null) mudarPerfil(Perfil())
+                                            chegando = false
+                                        }
+                                        andamento != null -> Treinando(
+                                            tela.estado, andamento,
+                                            mudar = { mudar(estado.copy(andamento = it)) },
+                                            criar = ::criar,
+                                            detalhe = detalhe,
+                                            terminar = terminar@{
+                                                // Dois toques no mesmo instante não podem gravar o treino duas vezes.
+                                                if (estado.andamento == null) return@terminar
+                                                val feita = Sessao(novoId(), andamento.dia, andamento.treino, andamento.nome, andamento.inicio, System.currentTimeMillis(), andamento.series)
+                                                mudar(estado.copy(sessoes = estado.sessoes + feita, andamento = null))
+                                                itensFeitos = Conversores().deItens(andamento.itens)
+                                                resumoDe = feita.id
+                                                programaAberto = null
+                                                aba = 0
+                                            },
+                                            descartar = { mudar(estado.copy(andamento = null)) },
+                                        )
+                                        feito != null -> {
+                                            val itens = Conversores().paraItens(tela.itensFeitos)
+                                            val origem = estado.treinos.find { it.id == feito.treino && it.itens != itens }
+                                            Resumo(
+                                                tela.estado, feito,
+                                                salvarNoTreino = origem?.let { o -> { mudar(estado.copy(treinos = estado.treinos.map { if (it.id == o.id) o.copy(itens = itens) else it })) } },
+                                                fechar = { resumoDe = null },
+                                            )
+                                        }
+                                        tela.onde == Onde.EXERCICIO && exercicio != null -> TelaExercicio(tela.estado, exercicio, ::mudar) { exercicioAberto = null }
+                                        tela.onde == Onde.SESSAO && sessao != null -> TelaSessao(
+                                            tela.estado, sessao, ::criar,
+                                            salvar = { nova -> mudar(estado.copy(sessoes = estado.sessoes.map { if (it.id == nova.id) nova else it })); sessaoAberta = null },
+                                            apagar = { mudar(estado.copy(sessoes = estado.sessoes.filter { it.id != sessao.id })); sessaoAberta = null },
+                                            voltar = { sessaoAberta = null },
+                                        )
+                                        treino != null -> Editor(
+                                            tela.estado, treino,
+                                            salvar = { t -> mudar(estado.copy(treinos = estado.treinos.map { if (it.id == t.id) t else it })); treinoAberto = null },
+                                            apagar = { mudar(estado.copy(treinos = estado.treinos - treino)); treinoAberto = null },
+                                            criar = ::criar,
+                                            detalhe = detalhe,
+                                            voltar = { treinoAberto = null },
+                                        )
+                                        tela.onde == Onde.NOVO_PROGRAMA -> NovoPrograma({ criandoPrograma = false }) criar@{ divisao, nome ->
+                                            if (!criandoPrograma) return@criar
+                                            val p = Programa(novoId(), nome, divisao, LocalDate.now(), ativo = estado.ativo == null)
+                                            val vazios = divisao.treinos.mapIndexed { i, t -> Treino(novoId(), p.id, t, i, bits(divisao.dias[i])) }
+                                            mudar(estado.copy(programas = estado.programas + p, treinos = estado.treinos + vazios))
+                                            criandoPrograma = false
+                                            aba = 1
+                                            programaAberto = p.id
+                                        }
+                                        programa != null -> TelaPrograma(tela.estado, programa, ::mudar, { treinoAberto = it.id }, ::comecar) { programaAberto = null }
+                                        tela.onde == Onde.HOJE -> Hoje(tela.estado, ::comecar, { if (estado.programas.isEmpty()) criandoPrograma = true else aba = 1 }) { p ->
+                                            mudar(estado.copy(programas = estado.programas.map { if (it.id == p.id) p else it }))
+                                        }
+                                        tela.onde == Onde.TREINOS -> Programas(tela.estado, { programaAberto = it.id }, { criandoPrograma = true }, ::mudar)
+                                        tela.onde == Onde.VOCE -> Voce(tela.estado, ::mudarPerfil) { exportar(estado) }
+                                        // Estas duas guardam a rolagem e as escolhas para quando você volta de um detalhe.
+                                        else -> guardado.SaveableStateProvider(tela.onde.name) {
+                                            if (tela.onde == Onde.HISTORICO) Historico(tela.estado, mes, { mes = it }, { sessaoAberta = it.id }) { noHistorico = false }
+                                            else Evolucao(tela.estado, { noHistorico = true }) { exercicioAberto = it }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                AnimatedVisibility(aberta in NAS_ABAS, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(100))) {
+                    Barra(aba) { if (aberta in NAS_ABAS) aba = it }
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Aviso.appVisivel = true
+        Aviso.limpar(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Aviso.appVisivel = false
     }
 
     private fun exportar(e: Estado) {

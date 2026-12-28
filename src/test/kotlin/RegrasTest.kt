@@ -6,7 +6,7 @@ import org.junit.Test
 import java.time.LocalDate
 
 class RegrasTest {
-    private val item = Item("Supino reto", series = 3, min = 8, max = 12)
+    private val item = Item("Supino reto", min = 8, max = 12)
     private fun series(kg: Double, vararg reps: Int) = reps.map { Serie("Supino reto", kg, it) }
 
     @Test fun sobeCargaSoQuandoTodasBatemOTopo() {
@@ -68,5 +68,100 @@ class RegrasTest {
         assertEquals(listOf(1, 2), listOf(1, 2).mover(1, 2))
         assertEquals("triceps frances", semAcento("Tríceps francês"))
         assertEquals(CATALOGO.size, CATALOGO.map { it.id }.distinct().size)
+    }
+
+    @Test fun aquecimentoEDropNaoEntramNaProgressao() {
+        val dia = LocalDate.of(2026, 12, 21)
+        val feitas = listOf(Serie("Supino reto", 30.0, 12, Tipo.AQUECIMENTO)) + series(60.0, 12, 12, 12) + Serie("Supino reto", 47.5, 8, Tipo.DROP)
+        val sessao = Sessao(1, dia, 1, "", 0, 0, feitas)
+        assertEquals(series(60.0, 12, 12, 12), ultimaVez(listOf(sessao), "Supino reto"))
+        val comExtras = item.copy(tipos = listOf(Tipo.AQUECIMENTO, Tipo.NORMAL, Tipo.NORMAL, Tipo.FALHA, Tipo.DROP))
+        assertEquals(62.5, sugerir(comExtras, 2.5, ultimaVez(listOf(sessao), "Supino reto")).kg, 0.0)
+        assertEquals(60.0 * 36 + 47.5 * 8, volume(feitas), 0.0)
+        assertEquals(mapOf(Musculo.PEITO to 3), seriesPorMusculo(listOf(sessao), CATALOGO, dia))
+    }
+
+    @Test fun emendaPrecisaDeUmaSerieAntes() {
+        val n = Tipo.NORMAL; val a = Tipo.AQUECIMENTO; val d = Tipo.DROP
+        assertEquals(listOf(n, d, d, a, n), arrumar(listOf(d, d, d, a, d)))
+        assertEquals(listOf(n, n, n, d), item.comTipo(3, d).tipos)
+        assertEquals(listOf(n, d, n), item.comTipo(1, d).tipos)
+    }
+
+    @Test fun biSetAlternaEDescansaSoNoFimDaVolta() {
+        val itens = juntar(listOf(Item("a", List(2) { Tipo.NORMAL }), Item("b", listOf(Tipo.NORMAL, Tipo.DROP, Tipo.NORMAL), descanso = 60), Item("c")), 0)
+        val feitas = mutableListOf<Serie>()
+        fun faz(i: Int): Pair<Int, Int> { feitas += Serie(itens[i].exercicio, 10.0, 10); return depoisDe(itens, feitas, i) }
+        assertEquals(1 to 0, faz(0))
+        assertEquals(1 to 0, faz(1)) // drop-set logo em seguida
+        assertEquals(0 to 90, faz(1))
+        assertEquals(1 to 0, faz(0))
+        assertEquals(1 to 90, faz(1)) // bi-set completo: descansa antes do próximo exercício
+        assertEquals(2 to 90, faz(2))
+        faz(2)
+        assertEquals(2 to 0, faz(2)) // acabou o treino
+        assertEquals(0 to PAUSA_S, depoisDe(listOf(Item("a", listOf(Tipo.NORMAL, Tipo.PAUSA))), listOf(Serie("a", 10.0, 10)), 0))
+    }
+
+    @Test fun moverETirarNaoQuebramBiSet() {
+        val itens = juntar(listOf(Item("x"), Item("a"), Item("b"), Item("y")), 1)
+        fun ids(l: List<Item>) = blocos(l).joinToString(" ") { b -> b.joinToString("+") { it.exercicio } }
+        assertEquals("x a+b y", ids(itens))
+        assertEquals("a+b x y", ids(moverItem(itens, 0, 1)))
+        assertEquals("x b+a y", ids(moverItem(itens, 1, 1)))
+        assertEquals("x y a+b", ids(moverItem(itens, 2, 1)))
+        assertEquals("x a+b+y", ids(juntar(itens, 2)))
+        assertEquals(listOf(0, 0, 0), tirar(itens, 1).map { it.grupo })
+    }
+
+    @Test fun recordeSoContraOQueJaExistia() {
+        val antes = listOf(Sessao(1, LocalDate.of(2026, 12, 1), 1, "", 0, 0, series(60.0, 10, 8)))
+        assertEquals(series(60.0, 11), recordes(series(60.0, 11, 9), antes))
+        assertEquals(series(62.5, 8), recordes(series(62.5, 8) + Serie("novo", 10.0, 10), antes))
+        assertEquals(emptyList<Serie>(), recordes(series(60.0, 10) + Serie("Supino reto", 80.0, 1, Tipo.AQUECIMENTO), antes))
+    }
+
+    @Test fun cargaInicialSegueOTipo() {
+        val s = Sugestao(60.0, 9, "")
+        assertEquals(30.0 to 12, preparar(item, Tipo.AQUECIMENTO, emptyList(), s))
+        assertEquals(60.0 to 9, preparar(item, Tipo.NORMAL, listOf(Serie("Supino reto", 30.0, 12, Tipo.AQUECIMENTO)), s))
+        assertEquals(47.5 to 8, preparar(item, Tipo.DROP, series(60.0, 9), s))
+        assertEquals(60.0 to 4, preparar(item, Tipo.PAUSA, series(60.0, 9), s))
+    }
+
+    @Test fun periodoComparaESomaPorSemana() {
+        val hoje = LocalDate.of(2026, 12, 27) // domingo
+        fun feito(dia: LocalDate, kg: Double) = Sessao(dia.toEpochDay(), dia, 1, "", 0, 0, series(kg, 10) + Serie("Supino reto", 5.0, 10, Tipo.AQUECIMENTO))
+        val s = listOf(feito(hoje, 60.0), feito(hoje.minusDays(6), 50.0), feito(hoje.minusDays(7), 40.0), feito(hoje.minusDays(28), 30.0))
+        assertEquals(Balanco(3, 3, 1500.0), balanco(s, hoje.minusDays(27), hoje))
+        assertEquals(Balanco(1, 1, 300.0), balanco(s, hoje.minusDays(55), hoje.minusDays(28)))
+        // semana vazia aparece com zero; 21/12 é a segunda da semana atual
+        assertEquals(listOf(0.0, 400.0, 1100.0), volumePorSemana(s, 3, hoje).map { it.second })
+        assertEquals(LocalDate.of(2026, 12, 21), volumePorSemana(s, 3, hoje).last().first)
+    }
+
+    @Test fun calendarioComecaNaSegunda() {
+        val m = semanasDoMes(LocalDate.of(2026, 12, 1)) // terça
+        assertEquals(listOf(null, 1, 2, 3, 4, 5, 6), m[0].map { it?.dayOfMonth })
+        assertEquals(listOf(28, 29, 30, 31, null, null, null), m.last().map { it?.dayOfMonth })
+        assertEquals(4, semanasDoMes(LocalDate.of(2027, 2, 1)).size)
+    }
+
+    @Test fun pesoDoCorpoFalaEmRepeticoes() {
+        assertEquals("12 repetições", Serie("Flexão", 0.0, 12).texto())
+        assertEquals("62,5 kg × 8", Serie("Supino reto", 62.5, 8).texto())
+        val dia = LocalDate.of(2026, 12, 1)
+        assertEquals(listOf(dia to 12.0), pontos(listOf(dia to listOf(Serie("Flexão", 0.0, 9), Serie("Flexão", 0.0, 12)))))
+        assertEquals(listOf(dia to 60.0), pontos(listOf(dia to series(60.0, 9) + Serie("Supino reto", 80.0, 1, Tipo.AQUECIMENTO))))
+        // cargas misturadas: só as séries da maior carga aparecem junto dela
+        assertEquals("Última vez: 80 kg × 6.", sugerir(item, 2.5, series(80.0, 6) + series(50.0, 12)).porque.substringBefore(" Hoje"))
+        assertEquals("Última vez: 12, 10 repetições.", sugerir(item, 0.0, series(0.0, 12, 10)).porque.substringBefore(" Hoje"))
+    }
+
+    @Test fun objetivoDefineAFaixaDoExercicioNovo() {
+        assertEquals(3 to 6, Estado(perfil = Perfil(Objetivo.FORCA)).novoItem("x").let { it.min to it.max })
+        assertEquals(Item("x"), Estado(perfil = Perfil()).novoItem("x"))
+        assertEquals("", Estado().comNota("x", "banco 3").comNota("x", " ").notaDe("x"))
+        assertEquals(22.9, imc(70.0, 175), 0.05)
     }
 }

@@ -1,10 +1,17 @@
 package app.streak
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,14 +19,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -27,6 +42,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 data class Cores(val fundo: Color, val tinta: Color, val fraca: Color, val verde: Color, val borda: Color, val cartao: Color)
 
@@ -70,19 +86,55 @@ fun Cartao(modifier: Modifier = Modifier, destaque: Boolean = false, aoTocar: ((
     )
 }
 
+/** Encolhe e muda de tom ao apertar. Só passa a existir no primeiro toque, então não pesa em telas cheias de botões. */
+private data class AoApertar(val tom: Color) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = No(interactionSource, tom)
+
+    private class No(val toque: InteractionSource, val tom: Color) : Modifier.Node(), DrawModifierNode {
+        val aperto = Animatable(0f)
+        var foco by mutableStateOf(false)
+
+        override fun onAttach() {
+            coroutineScope.launch {
+                // Em ordem: num toque rápido, termina de encolher antes de voltar, para o movimento aparecer.
+                toque.interactions.collect {
+                    when (it) {
+                        is PressInteraction.Press -> aperto.animateTo(1f, tween(50))
+                        is PressInteraction.Release, is PressInteraction.Cancel -> aperto.animateTo(0f, tween(150))
+                        is FocusInteraction.Focus -> foco = true
+                        is FocusInteraction.Unfocus -> foco = false
+                    }
+                }
+            }
+        }
+
+        override fun ContentDrawScope.draw() = scale(1f - 0.05f * aperto.value) {
+            this@draw.drawContent()
+            val forca = if (foco) 1f else aperto.value
+            if (forca > 0f) drawRoundRect(tom, alpha = 0.14f * forca, cornerRadius = CornerRadius(size.height / 2))
+        }
+    }
+}
+
 @Composable
 fun Botao(texto: String, modifier: Modifier = Modifier, ativo: Boolean = true, aoTocar: () -> Unit) {
     val c = LocalCores.current
-    Button(aoTocar, modifier.fillMaxWidth().heightIn(min = 54.dp), ativo, CircleShape, ButtonDefaults.buttonColors(c.tinta, c.fundo)) {
-        Texto(texto, 16, FontWeight.SemiBold, if (ativo) c.fundo else c.fraca)
-    }
+    Box(
+        modifier.fillMaxWidth().heightIn(min = 54.dp)
+            .clickable(null, AoApertar(c.fundo), enabled = ativo, role = Role.Button, onClick = aoTocar)
+            .background(if (ativo) c.tinta else c.borda, CircleShape).padding(horizontal = 24.dp, vertical = 8.dp),
+        Alignment.Center,
+    ) { Texto(texto, 16, FontWeight.SemiBold, if (ativo) c.fundo else c.fraca) }
 }
 
 @Composable
 fun Pilula(texto: String, modifier: Modifier = Modifier, marcada: Boolean = false, aoTocar: () -> Unit) {
     val c = LocalCores.current
-    OutlinedButton(
-        aoTocar, modifier.heightIn(min = 48.dp), shape = CircleShape, border = BorderStroke(1.dp, c.borda),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (marcada) c.tinta else Color.Transparent),
-    ) { Texto(texto, 14, cor = if (marcada) c.fundo else c.tinta) }
+    val marca by animateFloatAsState(if (marcada) 1f else 0f, tween(150), label = "marca")
+    Box(
+        modifier.heightIn(min = 48.dp)
+            .clickable(null, AoApertar(if (marcada) c.fundo else c.tinta), role = Role.Button, onClick = aoTocar)
+            .background(c.tinta.copy(alpha = marca), CircleShape).border(1.dp, c.borda, CircleShape).padding(horizontal = 24.dp, vertical = 8.dp),
+        Alignment.Center,
+    ) { Texto(texto, 14, cor = lerp(c.tinta, c.fundo, marca)) }
 }

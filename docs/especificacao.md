@@ -177,7 +177,18 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | 4. Conta | Login, sincronização, importar e exportar |
 | 5. Extras | Água, medidas, calculadoras, Health Connect |
 
-**Etapa 1 pronta na 0.2.** Por enquanto as séries ficam dentro do registro do treino, e bloco, data da última mudança e marca de apagado entram com o bi-set (etapa 2) e a sincronização (etapa 4).
+**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
+
+**Da seção 3, ainda não feito:** atalhos de montagem (pirâmide, GVT, FST-7), cadência, esforço e anotação.
+
+**Da seção 4, ainda não feito:** como fazer o exercício (com as ilustrações), importar, kg ou lb, descanso padrão e apagar tudo. O peso guarda só o valor atual; a evolução dele entra com as medidas (etapa 5).
+
+**Movimento:** a barra, a troca de telas e os botões já são animados, sempre em menos de 0,3 segundo. Ficou para depois:
+
+- No treino: números que rolam, vibração curta ao marcar a série, linha do descanso que encurta e troca animada no bi-set.
+- No resumo e na evolução: números que contam, gráfico que se desenha e cartões que deslizam ao mudar de ordem.
+
+**Aviso de descanso:** precisa de duas permissões do Android, notificações e alarmes na hora exata. O app só pede durante o descanso, quando você toca no botão. Sem a segunda, o aviso pode atrasar cerca de um minuto.
 
 **Já existia na 0.1:** começar vazio, montar treinos simples, registrar séries, sugestão de carga, descanso de 90 s com o app aberto, gráfico por exercício, sequência e exportação.
 

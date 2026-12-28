@@ -38,9 +38,10 @@ const sessoes = datas.map(d => {
   return { dia: iso(d), treino: t.id, series }
 })
 
+// O primeiro exercício tem aquecimento; os dois últimos são um bi-set.
 const estado = {
   versao: 1,
-  treinos: treinos.map(t => ({ id: t.id, nome: t.nome, dias: 1 << (t.dia - 1), itens: t.ex.map(([e]) => ({ e, s: 3, min: 8, max: 12 })) })),
+  treinos: treinos.map(t => ({ id: t.id, nome: t.nome, dias: 1 << (t.dia - 1), itens: t.ex.map(([e], i) => ({ e, t: i === 0 ? 'ANNN' : 'NNN', min: 8, max: 12, d: i === 0 ? 120 : 60, g: i > 2 ? 1 : 0 })) })),
   sessoes,
   proprios: [{ nome: 'Supino declinado', musculo: 'PEITO', salto: 2.5 }],
 }
@@ -65,7 +66,7 @@ rodar(['shell', 'am', 'start', '-n', `${APP}/app.streak.MainActivity`])
 
 const limite = Date.now() + 20000
 while (!existe('files/streak.json.importado')) {
-  if (Date.now() > limite) throw new Error('O app não importou os dados. Ele está na versão 0.2 ou mais nova?')
+  if (Date.now() > limite) throw new Error('O app não importou os dados. Ele está na versão 0.3 ou mais nova?')
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500)
 }
 console.log(`Pronto: ${estado.treinos.length} treinos e ${sessoes.length} sessões.`)

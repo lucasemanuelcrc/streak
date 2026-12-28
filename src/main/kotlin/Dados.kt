@@ -2,6 +2,7 @@ package app.streak
 
 import android.content.Context
 import android.util.AtomicFile
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -17,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.Executors
 
 /** [salto] é quanto a carga sobe quando todas as séries batem o topo da faixa. */
 @Entity
@@ -28,9 +30,22 @@ data class Exercicio(
     @PrimaryKey val id: String = nome,
 )
 
-/** [exercicio] é o id do exercício. */
-data class Item(val exercicio: String, val series: Int = 3, val min: Int = 8, val max: Int = 12)
-data class Serie(val exercicio: String, val kg: Double, val reps: Int)
+/** [exercicio] é o id do exercício. [tipos] tem uma entrada por série; [descanso] é em segundos; vizinhos com o mesmo [grupo] (fora o 0) são um bi-set. */
+data class Item(
+    val exercicio: String,
+    val tipos: List<Tipo> = List(3) { Tipo.NORMAL },
+    val min: Int = 8,
+    val max: Int = 12,
+    val descanso: Int = 90,
+    val grupo: Int = 0,
+) {
+    val principais get() = tipos.count { it.principal }
+}
+
+data class Serie(val exercicio: String, val kg: Double, val reps: Int, val tipo: Tipo = Tipo.NORMAL)
+
+/** As séries que valem para a progressão e para a conta por músculo. */
+val Tipo.principal get() = this == Tipo.NORMAL || this == Tipo.FALHA
 
 /** A agenda vale a partir de [desde]; [pulados] são os dias em que você dispensou o treino. */
 @Entity
@@ -79,26 +94,53 @@ data class Andamento(
     @PrimaryKey val id: Int = 1,
 )
 
+/** Tudo é opcional. [altura] em centímetros. */
+@Entity
+data class Perfil(
+    val objetivo: Objetivo? = null,
+    val corpo: Corpo? = null,
+    val peso: Double? = null,
+    val altura: Int? = null,
+    @PrimaryKey val id: Int = 1,
+)
+
+/** A sua anotação sobre um exercício, do catálogo ou seu. */
+@Entity
+data class Nota(@PrimaryKey val exercicio: String, val texto: String)
+
 data class Estado(
     val programas: List<Programa> = emptyList(),
     val treinos: List<Treino> = emptyList(),
     val sessoes: List<Sessao> = emptyList(),
     val proprios: List<Exercicio> = emptyList(),
     val andamento: Andamento? = null,
+    val perfil: Perfil? = null,
+    val notas: List<Nota> = emptyList(),
 ) {
     val catalogo get() = CATALOGO + proprios
     val ativo get() = programas.find { it.ativo }
     fun treinosDe(programa: Long) = treinos.filter { it.programa == programa }.sortedBy { it.ordem }
+    fun notaDe(exercicio: String) = notas.find { it.exercicio == exercicio }?.texto.orEmpty()
+    fun comNota(exercicio: String, texto: String) =
+        copy(notas = notas.filter { it.exercicio != exercicio } + if (texto.isBlank()) emptyList() else listOf(Nota(exercicio, texto)))
+    fun novoItem(exercicio: String) = perfil?.objetivo?.let { Item(exercicio, min = it.min, max = it.max) } ?: Item(exercicio)
     fun nomeDe(exercicio: String) = catalogo.find { it.id == exercicio }?.nome ?: exercicio
 }
 
 private fun <T> JSONArray.lista(f: (JSONObject) -> T) = List(length()) { f(getJSONObject(it)) }
 private fun <T> array(l: List<T>, f: JSONObject.(T) -> Unit) = JSONArray(l.map { JSONObject().apply { f(it) } })
 
-private fun itens(l: List<Item>) = array(l) { put("e", it.exercicio); put("s", it.series); put("min", it.min); put("max", it.max) }
-private fun JSONArray.itens() = lista { Item(it.getString("e"), it.getInt("s"), it.getInt("min"), it.getInt("max")) }
-private fun series(l: List<Serie>) = array(l) { put("e", it.exercicio); put("kg", it.kg); put("r", it.reps) }
-private fun JSONArray.series() = lista { Serie(it.getString("e"), it.getDouble("kg"), it.getInt("r")) }
+private fun tipos(siglas: String) = siglas.map { s -> Tipo.entries.find { it.sigla == s } ?: Tipo.NORMAL }
+
+// Até a 0.2, "s" era a quantidade de séries e não havia tipo, descanso nem grupo.
+private fun itens(l: List<Item>) = array(l) {
+    put("e", it.exercicio); put("t", it.tipos.joinToString("") { t -> t.sigla.toString() }); put("min", it.min); put("max", it.max); put("d", it.descanso); put("g", it.grupo)
+}
+private fun JSONArray.itens() = lista {
+    Item(it.getString("e"), tipos(if (it.has("t")) it.getString("t") else "N".repeat(it.getInt("s"))), it.getInt("min"), it.getInt("max"), it.optInt("d", 90), it.optInt("g"))
+}
+private fun series(l: List<Serie>) = array(l) { put("e", it.exercicio); put("kg", it.kg); put("r", it.reps); put("t", it.tipo.sigla.toString()) }
+private fun JSONArray.series() = lista { Serie(it.getString("e"), it.getDouble("kg"), it.getInt("r"), tipos(it.optString("t", "N")).first()) }
 
 class Conversores {
     @TypeConverter fun deDia(d: LocalDate): Long = d.toEpochDay()
@@ -118,21 +160,30 @@ interface StreakDao {
     @Query("SELECT * FROM Sessao ORDER BY dia, inicio") fun sessoes(): List<Sessao>
     @Query("SELECT * FROM Exercicio ORDER BY rowid") fun exercicios(): List<Exercicio>
     @Query("SELECT * FROM Andamento") fun andamento(): Andamento?
+    @Query("SELECT * FROM Perfil") fun perfil(): Perfil?
+    @Query("SELECT * FROM Nota") fun notas(): List<Nota>
 
     @Upsert fun salvarProgramas(l: List<Programa>)
     @Upsert fun salvarTreinos(l: List<Treino>)
     @Upsert fun salvarSessoes(l: List<Sessao>)
     @Upsert fun salvarExercicios(l: List<Exercicio>)
     @Upsert fun salvar(a: Andamento)
+    @Upsert fun salvar(p: Perfil)
+    @Upsert fun salvarNotas(l: List<Nota>)
 
     @Delete fun apagarProgramas(l: List<Programa>)
     @Delete fun apagarTreinos(l: List<Treino>)
     @Delete fun apagarSessoes(l: List<Sessao>)
     @Delete fun apagarExercicios(l: List<Exercicio>)
+    @Delete fun apagarNotas(l: List<Nota>)
     @Query("DELETE FROM Andamento") fun apagarAndamento()
 }
 
-@Database(entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class], version = 1)
+@Database(
+    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
     abstract fun dao(): StreakDao
@@ -140,29 +191,36 @@ abstract class Banco : RoomDatabase() {
     companion object {
         private var unico: Banco? = null
 
-        // shortcut: lê e grava na thread principal; passar para corrotinas quando o histórico pesar na abertura.
         fun de(context: Context): Banco = unico
             ?: Room.databaseBuilder(context.applicationContext, Banco::class.java, "streak.db")
-                .allowMainThreadQueries().build().also { unico = it }
+                .build().also { unico = it }
     }
 }
+
+/** Uma fila só para o banco: gravar não trava a tela, e a ordem das gravações se mantém. */
+private val FILA = Executors.newSingleThreadExecutor()
 
 class Cofre(context: Context) {
     private val banco = Banco.de(context)
     private val dao = banco.dao()
     private val antigo = File(context.filesDir, "streak.json")
 
-    fun ler(): Estado {
+    // shortcut: a abertura espera a leitura inteira; carregar aos poucos quando o histórico pesar.
+    fun ler(): Estado = FILA.submit<Estado> {
         importar()
-        return Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento())
-    }
+        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas())
+    }.get()
+
+    fun gravar(antes: Estado, depois: Estado) = FILA.execute { gravarJa(antes, depois) }
 
     /** Grava só o que mudou. */
-    fun gravar(antes: Estado, depois: Estado) = banco.runInTransaction {
+    private fun gravarJa(antes: Estado, depois: Estado) = banco.runInTransaction {
         mudancas(antes.programas, depois.programas) { it.id }.let { (salvar, apagar) -> dao.salvarProgramas(salvar); dao.apagarProgramas(apagar) }
         mudancas(antes.treinos, depois.treinos) { it.id }.let { (salvar, apagar) -> dao.salvarTreinos(salvar); dao.apagarTreinos(apagar) }
         mudancas(antes.sessoes, depois.sessoes) { it.id }.let { (salvar, apagar) -> dao.salvarSessoes(salvar); dao.apagarSessoes(apagar) }
         mudancas(antes.proprios, depois.proprios) { it.id }.let { (salvar, apagar) -> dao.salvarExercicios(salvar); dao.apagarExercicios(apagar) }
+        mudancas(antes.notas, depois.notas) { it.exercicio }.let { (salvar, apagar) -> dao.salvarNotas(salvar); dao.apagarNotas(apagar) }
+        if (antes.perfil != depois.perfil) depois.perfil?.let(dao::salvar)
         if (antes.andamento != depois.andamento) depois.andamento?.let(dao::salvar) ?: dao.apagarAndamento()
     }
 
@@ -175,7 +233,7 @@ class Cofre(context: Context) {
             antigo.renameTo(File(antigo.path + ".quebrado"))
             return
         }
-        gravar(Estado(), lido)
+        gravarJa(Estado(), lido)
         antigo.renameTo(File(antigo.path + ".importado"))
     }
 }
@@ -206,7 +264,9 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
-    put("versao", 2)
+    put("versao", 4)
+    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura)) }
+    put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto) })
     put("programas", array(programas) {
         put("id", it.id); put("nome", it.nome); put("divisao", it.divisao.name); put("desde", it.desde.toString())
         put("ativo", it.ativo); put("arquivado", it.arquivado)

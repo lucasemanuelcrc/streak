@@ -15,6 +15,27 @@ enum class Equipamento(val nome: String) {
     BARRA("Barra"), HALTER("Halter"), MAQUINA("Máquina"), POLIA("Polia"), CORPO("Peso do corpo")
 }
 
+/** [emenda]: continua a série anterior, sem o descanso normal. [sigla] é como o tipo fica gravado. */
+enum class Tipo(val nome: String, val sigla: Char, val dica: String, val emenda: Boolean = false) {
+    NORMAL("Normal", 'N', "Série de trabalho, dentro da faixa de repetições."),
+    AQUECIMENTO("Aquecimento", 'A', "Carga leve. Não conta para volume nem recorde."),
+    FALHA("Até a falha", 'F', "Vá até não conseguir mais uma repetição."),
+    DROP("Drop-set", 'D', "Emenda na anterior: tire peso e continue sem descansar.", true),
+    PAUSA("Rest-pause", 'R', "Emenda na anterior: respire 15 segundos e continue com a mesma carga.", true),
+}
+
+/** A faixa de repetições com que um exercício novo começa. */
+enum class Objetivo(val nome: String, val min: Int, val max: Int) {
+    MASSA("Ganhar massa", 8, 12), GORDURA("Perder gordura", 10, 15), FORCA("Ganhar força", 3, 6), SAUDE("Cuidar da saúde", 10, 15)
+}
+
+enum class Corpo(val nome: String, val dica: String) {
+    MAGRO("Magro", "Acompanhe o peso subindo junto com as cargas."),
+    FALSO_MAGRO("Falso magro", "A balança pode mudar pouco enquanto o corpo muda. Olhe mais para as cargas."),
+    ACIMA("Acima do peso", "Olhe a tendência do peso, não um dia só, e tente manter as cargas."),
+    NAO_SEI("Não sei", "Sem problema. As cargas já mostram se você está evoluindo."),
+}
+
 /** [dias] traz, para cada treino da divisão, os dias sugeridos (1 = segunda). */
 enum class Divisao(val nome: String, val treinos: List<String>, val dias: List<List<Int>>) {
     AB("AB", listOf("A", "B"), listOf(listOf(1, 4), listOf(2, 5))),
@@ -69,24 +90,142 @@ fun <T> mudancas(antes: List<T>, depois: List<T>, id: (T) -> Any): Pair<List<T>,
     return depois.filter { velhos[id(it)] != it } to antes.filter { id(it) !in ficam }
 }
 
+/** Drop-set e rest-pause precisam de uma série de trabalho logo antes; sem ela, viram série normal. */
+fun arrumar(tipos: List<Tipo>): List<Tipo> = tipos.fold(emptyList()) { l, t ->
+    l + if (t.emenda && (l.isEmpty() || l.last() == Tipo.AQUECIMENTO)) Tipo.NORMAL else t
+}
+
+fun Item.comTipo(n: Int, tipo: Tipo) = copy(tipos = arrumar(if (n >= tipos.size) tipos + tipo else tipos.mapIndexed { i, t -> if (i == n) tipo else t }))
+
+/** Vizinhos do mesmo grupo formam um bloco: bi-set, tri-set. Exercício sozinho é um bloco de um. */
+fun blocos(itens: List<Item>): List<List<Item>> = itens.fold(emptyList()) { l, item ->
+    if (item.grupo != 0 && l.lastOrNull()?.last()?.grupo == item.grupo) l.dropLast(1).plusElement(l.last() + item) else l.plusElement(listOf(item))
+}
+
+fun nomeDoBloco(tamanho: Int) = when (tamanho) { 1 -> ""; 2 -> "bi-set"; 3 -> "tri-set"; else -> "série gigante" }
+
+/** Junta o bloco do exercício [i] com o bloco seguinte. O descanso passa a ser um só, o maior deles. */
+fun juntar(itens: List<Item>, i: Int): List<Item> {
+    val b = blocos(itens)
+    val n = b.indexOfFirst { itens[i] in it }
+    if (n == b.lastIndex) return itens
+    val grupo = itens.maxOf { it.grupo } + 1
+    val juntos = b[n] + b[n + 1]
+    return itens.map { if (it in juntos) it.copy(grupo = grupo, descanso = juntos.maxOf { x -> x.descanso }) else it }
+}
+
+fun tirar(itens: List<Item>, i: Int): List<Item> =
+    blocos(itens.filterIndexed { n, _ -> n != i }).flatMap { if (it.size == 1) listOf(it[0].copy(grupo = 0)) else it }
+
+/** Move dentro do bloco; na ponta, move o bloco inteiro, para não quebrar nenhum bi-set. */
+fun moverItem(itens: List<Item>, i: Int, passo: Int): List<Item> {
+    val b = blocos(itens)
+    val n = b.indexOfFirst { itens[i] in it }
+    val dentro = b[n].indexOf(itens[i]) + passo
+    return if (dentro in b[n].indices) itens.mover(i, i + passo) else b.mover(n, n + passo).flatten()
+}
+
+const val PAUSA_S = 15
+
+/** Feita uma série do exercício [i], já incluída em [series]: qual exercício vem agora e quantos segundos descansar. */
+fun depoisDe(itens: List<Item>, series: List<Serie>, i: Int): Pair<Int, Int> {
+    fun feitas(j: Int) = series.count { it.exercicio == itens[j].exercicio }
+    fun falta(j: Int) = feitas(j) < itens[j].tipos.size
+    // Drop-set e rest-pause fazem parte da volta da série em que emendam.
+    fun voltas(j: Int) = itens[j].tipos.take(feitas(j)).count { !it.emenda }
+    when (itens[i].tipos.getOrNull(feitas(i))) {
+        Tipo.DROP -> return i to 0
+        Tipo.PAUSA -> return i to PAUSA_S
+        else -> {}
+    }
+    if (itens.indices.none(::falta)) return i to 0
+    val bloco = blocos(itens).first { itens[i] in it }.map { itens.indexOf(it) }
+    val proximo = bloco.filter(::falta).minByOrNull(::voltas) ?: return i to itens[i].descanso
+    return proximo to if (voltas(proximo) < voltas(i)) 0 else itens[i].descanso
+}
+
+/** Sem contar o aquecimento. */
+fun volume(series: List<Serie>) = series.filter { it.tipo != Tipo.AQUECIMENTO }.sumOf { it.kg * it.reps }
+
+/** A melhor série de cada exercício que superou tudo o que veio antes, em carga ou em repetições na maior carga. A primeira vez não conta. */
+fun recordes(series: List<Serie>, anteriores: List<Sessao>): List<Serie> {
+    fun melhores(l: List<Serie>) = l.groupBy { it.exercicio }.mapNotNull { melhor(it.value) }
+    val antes = melhores(anteriores.flatMap { it.series }).associateBy { it.exercicio }
+    return melhores(series).filter { s -> antes[s.exercicio]?.let { POR_CARGA.compare(s, it) > 0 } == true }
+}
+
+private val POR_CARGA = compareBy<Serie>({ it.kg }, { it.reps })
+
+/** A série de maior carga e, na mesma carga, com mais repetições. Aquecimento não conta. */
+fun melhor(series: List<Serie>): Serie? = series.filter { it.tipo != Tipo.AQUECIMENTO }.maxWithOrNull(POR_CARGA)
+
+/** Todas as vezes em que o exercício foi feito, da mais antiga para a mais nova. */
+fun vezes(sessoes: List<Sessao>, exercicio: String): List<Pair<LocalDate, List<Serie>>> =
+    sessoes.sortedBy { it.dia }.map { s -> s.dia to s.series.filter { it.exercicio == exercicio } }.filter { it.second.isNotEmpty() }
+
+/** Um ponto por dia: a maior carga ou, se o exercício nunca teve carga, o maior número de repetições. */
+fun pontos(vezes: List<Pair<LocalDate, List<Serie>>>): List<Pair<LocalDate, Double>> {
+    val comCarga = vezes.any { v -> v.second.any { it.kg > 0 } }
+    return vezes.groupBy({ it.first }, { it.second }).mapNotNull { (dia, l) ->
+        l.flatten().filter { it.tipo != Tipo.AQUECIMENTO }.maxOfOrNull { if (comCarga) it.kg else it.reps.toDouble() }?.let { dia to it }
+    }
+}
+
+data class Balanco(val treinos: Int, val series: Int, val volume: Double)
+
+/** O que foi feito de [de] até [ate], com os dois dias incluídos. */
+fun balanco(sessoes: List<Sessao>, de: LocalDate, ate: LocalDate): Balanco {
+    val s = sessoes.filter { it.dia in de..ate }
+    val series = s.flatMap { it.series }
+    return Balanco(s.size, series.count { it.tipo != Tipo.AQUECIMENTO }, volume(series))
+}
+
+/** As últimas [n] semanas, da mais antiga para a atual; semana sem treino entra com zero. */
+fun volumePorSemana(sessoes: List<Sessao>, n: Int, hoje: LocalDate): List<Pair<LocalDate, Double>> {
+    val soma = sessoes.groupBy { segunda(it.dia) }.mapValues { (_, l) -> l.sumOf { volume(it.series) } }
+    return (n - 1 downTo 0).map { segunda(hoje).minusWeeks(it.toLong()) }.map { it to (soma[it] ?: 0.0) }
+}
+
+/** O mês em semanas de segunda a domingo; os dias fora do mês ficam nulos. */
+fun semanasDoMes(primeiro: LocalDate): List<List<LocalDate?>> =
+    (List(primeiro.dayOfWeek.value - 1) { null } + List(primeiro.lengthOfMonth()) { primeiro.plusDays(it.toLong()) })
+        .chunked(7).map { it + List(7 - it.size) { null } }
+
+fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
+
+/** Carga e repetições para começar a próxima série, conforme o tipo dela e as já feitas do exercício. */
+fun preparar(item: Item, tipo: Tipo, feitas: List<Serie>, sugestao: Sugestao): Pair<Double, Int> {
+    fun redondo(kg: Double) = Math.round(kg / 2.5) * 2.5
+    val igual = feitas.lastOrNull { if (tipo.principal) it.tipo.principal else it.tipo == tipo }
+    return when (tipo) {
+        Tipo.AQUECIMENTO -> (igual?.kg ?: redondo(sugestao.kg / 2)) to (igual?.reps ?: item.max)
+        Tipo.DROP -> redondo((feitas.lastOrNull()?.kg ?: sugestao.kg) * 0.8) to item.min
+        Tipo.PAUSA -> (feitas.lastOrNull()?.kg ?: sugestao.kg) to (item.min / 2).coerceAtLeast(1)
+        else -> (igual?.kg ?: sugestao.kg) to (igual?.reps ?: sugestao.reps)
+    }
+}
+
 data class Sugestao(val kg: Double, val reps: Int, val porque: String)
 
 fun num(v: Double): String = if (v % 1 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')
 
-/** As séries do exercício na última sessão em que ele apareceu. */
+/** Sem carga (peso do corpo), só as repetições. */
+fun Serie.texto() = if (kg > 0) "${num(kg)} kg × $reps" else if (reps == 1) "1 repetição" else "$reps repetições"
+
+/** As séries de trabalho do exercício na última sessão em que ele apareceu. */
 fun ultimaVez(sessoes: List<Sessao>, exercicio: String): List<Serie> =
-    sessoes.sortedBy { it.dia }.lastOrNull { s -> s.series.any { it.exercicio == exercicio } }
-        ?.series?.filter { it.exercicio == exercicio }.orEmpty()
+    sessoes.sortedBy { it.dia }.map { s -> s.series.filter { it.exercicio == exercicio && it.tipo.principal } }.lastOrNull { it.isNotEmpty() }.orEmpty()
 
 /** Progressão dupla: primeiro sobem as repetições; batido o topo em todas as séries, sobe a carga. */
 fun sugerir(item: Item, salto: Double, anterior: List<Serie>): Sugestao {
-    if (anterior.isEmpty()) return Sugestao(0.0, item.min, "Primeira vez: escolha uma carga com que sobrem 2 ou 3 repetições.")
+    if (anterior.isEmpty()) return Sugestao(0.0, item.min, if (salto > 0) "Primeira vez: escolha uma carga com que sobrem 2 ou 3 repetições." else "Primeira vez: pare quando ainda sobrarem 2 ou 3 repetições.")
     val kg = anterior.maxOf { it.kg }
     val naCarga = anterior.filter { it.kg == kg }
     val menor = naCarga.minOf { it.reps }
-    val resumo = "Última vez: ${num(kg)} kg × ${anterior.joinToString { it.reps.toString() }}."
+    val lista = naCarga.joinToString { it.reps.toString() }
+    val resumo = if (kg > 0) "Última vez: ${num(kg)} kg × $lista." else "Última vez: $lista repetições."
     return when {
-        naCarga.size >= item.series && menor >= item.max && salto > 0 ->
+        naCarga.size >= item.principais && menor >= item.max && salto > 0 ->
             Sugestao(kg + salto, item.min, "$resumo Bateu o topo, então hoje sobe ${num(salto)} kg.")
         else -> Sugestao(kg, (menor + 1).coerceIn(item.min, maxOf(item.max, menor)), "$resumo Hoje tente mais uma repetição.")
     }
@@ -106,7 +245,7 @@ fun sequencia(dias: Collection<LocalDate>, hoje: LocalDate): Int {
 
 fun seriesPorMusculo(sessoes: List<Sessao>, catalogo: List<Exercicio>, hoje: LocalDate): Map<Musculo, Int> {
     val de = catalogo.associate { it.id to it.musculo }
-    return sessoes.filter { it.dia > hoje.minusDays(7) }.flatMap { it.series }
+    return sessoes.filter { it.dia > hoje.minusDays(7) }.flatMap { it.series }.filter { it.tipo.principal }
         .mapNotNull { de[it.exercicio] }.groupingBy { it }.eachCount()
 }
 

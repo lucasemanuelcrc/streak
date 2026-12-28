@@ -5,10 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -19,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -27,8 +34,11 @@ import java.time.format.TextStyle
 private fun nomeDoDia(dia: Int) = DayOfWeek.of(dia).getDisplayName(TextStyle.FULL, BR)
 
 @Composable
-private fun Campo(valor: String, rotulo: String, mudar: (String) -> Unit) =
-    OutlinedTextField(valor, { mudar(it.take(40)) }, Modifier.fillMaxWidth(), label = { Texto(rotulo, 13, cor = LocalCores.current.fraca) }, singleLine = true)
+fun Campo(valor: String, rotulo: String, teclado: KeyboardType = KeyboardType.Text, limite: Int = 40, mudar: (String) -> Unit) =
+    OutlinedTextField(
+        valor, { mudar(it.take(limite)) }, Modifier.fillMaxWidth(), label = { Texto(rotulo, 13, cor = LocalCores.current.fraca) },
+        keyboardOptions = KeyboardOptions(keyboardType = teclado), singleLine = limite <= 40,
+    )
 
 @Composable
 fun Programas(e: Estado, abrir: (Programa) -> Unit, novo: () -> Unit, mudar: (Estado) -> Unit) = Pagina {
@@ -113,7 +123,7 @@ fun TelaPrograma(e: Estado, p: Programa, mudar: (Estado) -> Unit, editar: (Trein
     treinos.forEachIndexed { i, t ->
         Cartao {
             Texto(t.nome, 17, FontWeight.SemiBold)
-            Texto(t.itens.joinToString { e.nomeDe(it.exercicio) }.ifEmpty { "Sem exercícios ainda." }, 13, cor = LocalCores.current.fraca)
+            Texto(blocos(t.itens).joinToString { b -> b.joinToString(" + ") { e.nomeDe(it.exercicio) } }.ifEmpty { "Sem exercícios ainda." }, 13, cor = LocalCores.current.fraca)
             Row(Modifier.fillMaxWidth()) {
                 (1..7).forEach { dia ->
                     val ligado = t.dias and bit(dia) != 0
@@ -149,43 +159,84 @@ fun TelaPrograma(e: Estado, p: Programa, mudar: (Estado) -> Unit, editar: (Trein
 }
 
 @Composable
-private fun Passo(rotulo: String, valor: Int, menos: () -> Unit, mais: () -> Unit) =
+fun Passo(rotulo: String, valor: String, menos: () -> Unit, mais: () -> Unit) =
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Texto(rotulo, 13, cor = LocalCores.current.fraca, modifier = Modifier.weight(1f))
         Pilula("−", Modifier.semantics { contentDescription = "Diminuir $rotulo" }, aoTocar = menos)
-        Texto("$valor", 17, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp))
+        Texto(valor, 17, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp))
         Pilula("+", Modifier.semantics { contentDescription = "Aumentar $rotulo" }, aoTocar = mais)
     }
 
+/** Escolha do tipo de uma série, com a explicação de cada um. [emenda]: há uma série antes para continuar. */
 @Composable
-fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, apagar: () -> Unit, criar: (Exercicio) -> Unit, voltar: () -> Unit) {
+fun EscolherTipo(atual: Tipo, emenda: Boolean, aoFechar: () -> Unit, aoEscolher: (Tipo) -> Unit) = AlertDialog(
+    onDismissRequest = aoFechar,
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Tipo.entries.filter { emenda || !it.emenda }.forEach {
+                Cartao(destaque = it == atual, aoTocar = { aoFechar(); aoEscolher(it) }) {
+                    Texto((if (it == atual) "✓ " else "") + it.nome, peso = FontWeight.SemiBold)
+                    Texto(it.dica, 13, cor = LocalCores.current.fraca)
+                }
+            }
+        }
+    },
+    confirmButton = { TextButton(aoFechar) { Texto("Cancelar", cor = LocalCores.current.fraca) } },
+)
+
+/** Se a série [n] pode emendar na anterior. */
+fun Item.podeEmendar(n: Int) = n > 0 && tipos.getOrNull(n - 1) != Tipo.AQUECIMENTO
+
+@Composable
+fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, apagar: () -> Unit, criar: (Exercicio) -> Unit, detalhe: @Composable (String, () -> Unit) -> Unit, voltar: () -> Unit) {
     // shortcut: rascunho não sobrevive ao Android recriar a tela; guardar no estado se incomodar.
     var nome by remember { mutableStateOf(original.nome) }
     var itens by remember { mutableStateOf(original.itens) }
     var buscando by remember { mutableStateOf(false) }
     var apagando by remember { mutableStateOf(false) }
 
+    var vendo by remember { mutableStateOf<String?>(null) }
+    var tipoDe by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
     if (buscando) return Buscar(e, itens.map { it.exercicio }, criar, { buscando = false }) { novos ->
-        itens = itens + novos.map { Item(it) }
+        itens = itens + novos.map { e.novoItem(it) }
         buscando = false
     }
+    vendo?.let { return detalhe(it) { vendo = null } }
     Pagina {
         BackHandler(onBack = voltar)
         Titulo("Editar treino")
         Campo(nome, "Nome do treino") { nome = it }
         itens.forEachIndexed { i, item ->
             fun trocar(n: Item) { itens = itens.mapIndexed { j, x -> if (j == i) n else x } }
-            Cartao {
+            val bloco = blocos(itens).first { item in it }
+            fun descansar(s: Int) { itens = itens.map { if (it in bloco) it.copy(descanso = s.coerceIn(0, DESCANSO_MAX)) else it } }
+            Cartao(destaque = bloco.size > 1) {
+                if (bloco.size > 1) Etiqueta("${nomeDoBloco(bloco.size)} · ${bloco.indexOf(item) + 1} de ${bloco.size}")
                 Texto(e.nomeDe(item.exercicio), 16, FontWeight.SemiBold)
-                Passo("Séries", item.series, { if (item.series > 1) trocar(item.copy(series = item.series - 1)) }) { if (item.series < 20) trocar(item.copy(series = item.series + 1)) }
-                Passo("Repetições, de", item.min, { if (item.min > 1) trocar(item.copy(min = item.min - 1)) }) { if (item.min < 100) trocar(item.copy(min = item.min + 1, max = maxOf(item.max, item.min + 1))) }
-                Passo("Repetições, até", item.max, { if (item.max > 1) trocar(item.copy(max = item.max - 1, min = minOf(item.min, item.max - 1))) }) { if (item.max < 100) trocar(item.copy(max = item.max + 1)) }
+                Passo("Séries", "${item.tipos.size}", { if (item.tipos.size > 1) trocar(item.copy(tipos = item.tipos.dropLast(1))) }) { if (item.tipos.size < 20) trocar(item.copy(tipos = item.tipos + Tipo.NORMAL)) }
+                Texto("Toque numa série para mudar o tipo.", 13, cor = LocalCores.current.fraca)
                 Fileira {
-                    if (i > 0) Pilula("↑", Modifier.semantics { contentDescription = "Subir" }) { itens = itens.mover(i, i - 1) }
-                    if (i < itens.lastIndex) Pilula("↓", Modifier.semantics { contentDescription = "Descer" }) { itens = itens.mover(i, i + 1) }
-                    Pilula("Tirar") { itens = itens - item }
+                    item.tipos.forEachIndexed { n, t ->
+                        Pilula(if (t == Tipo.NORMAL) "${n + 1}" else "${n + 1} · ${t.nome}", Modifier.semantics { contentDescription = "Série ${n + 1}: ${t.nome}" }) { tipoDe = i to n }
+                    }
+                }
+                Passo("Repetições, de", "${item.min}", { if (item.min > 1) trocar(item.copy(min = item.min - 1)) }) { if (item.min < 100) trocar(item.copy(min = item.min + 1, max = maxOf(item.max, item.min + 1))) }
+                Passo("Repetições, até", "${item.max}", { if (item.max > 1) trocar(item.copy(max = item.max - 1, min = minOf(item.min, item.max - 1))) }) { if (item.max < 100) trocar(item.copy(max = item.max + 1)) }
+                // No bi-set o descanso é um só, no fim da volta.
+                if (item == bloco.last()) Passo(if (bloco.size > 1) "Descanso após a volta" else "Descanso", tempo(item.descanso), { descansar(item.descanso - 15) }) { descansar(item.descanso + 15) }
+                Fileira {
+                    if (i > 0) Pilula("↑", Modifier.semantics { contentDescription = "Subir" }) { itens = moverItem(itens, i, -1) }
+                    if (i < itens.lastIndex) Pilula("↓", Modifier.semantics { contentDescription = "Descer" }) { itens = moverItem(itens, i, 1) }
+                    Pilula("Detalhes") { vendo = item.exercicio }
+                    Pilula("Tirar") { itens = tirar(itens, i) }
+                    if (item == bloco.last() && i < itens.lastIndex) Pilula("Juntar com o próximo") { itens = juntar(itens, i) }
+                    if (item == bloco.last() && bloco.size > 1) Pilula("Separar") { itens = itens.map { if (it in bloco) it.copy(grupo = 0) else it } }
                 }
             }
+        }
+        tipoDe?.let { (i, n) ->
+            EscolherTipo(itens[i].tipos[n], itens[i].podeEmendar(n), { tipoDe = null }) { t -> itens = itens.mapIndexed { j, x -> if (j == i) x.comTipo(n, t) else x } }
         }
         Pilula("Adicionar exercícios", Modifier.fillMaxWidth()) { buscando = true }
         Botao("Salvar", ativo = nome.isNotBlank()) { salvar(original.copy(nome = nome.trim(), itens = itens)) }
@@ -204,20 +255,27 @@ fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: (
     var marcados by remember { mutableStateOf(emptyList<String>()) }
 
     Box(Modifier.weight(1f)) {
-        Pagina {
-            Titulo("Exercícios")
-            Campo(texto, "Buscar ou criar") { texto = it }
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                Musculo.entries.forEach { Pilula(it.nome, marcada = it == musculo) { musculo = if (it == musculo) null else it } }
+        val novo = texto.trim()
+        val achados = remember(e.proprios, jaTem, musculo, equipamento, novo) {
+            e.catalogo.filter { it.id !in jaTem && (musculo == null || it.musculo == musculo) && (equipamento == null || it.equipamento == equipamento) && semAcento(novo) in semAcento(it.nome) }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Titulo("Exercícios") }
+            item { Campo(texto, "Buscar ou criar") { texto = it } }
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                    Musculo.entries.forEach { Pilula(it.nome, marcada = it == musculo) { musculo = if (it == musculo) null else it } }
+                }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                Equipamento.entries.forEach { Pilula(it.nome, marcada = it == equipamento) { equipamento = if (it == equipamento) null else it } }
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                    Equipamento.entries.forEach { Pilula(it.nome, marcada = it == equipamento) { equipamento = if (it == equipamento) null else it } }
+                }
             }
 
-            val novo = texto.trim()
             val m = musculo
             val q = equipamento
-            if (novo.isNotEmpty() && e.catalogo.none { semAcento(it.nome) == semAcento(novo) }) {
+            if (novo.isNotEmpty() && e.catalogo.none { semAcento(it.nome) == semAcento(novo) }) item {
                 if (m == null || q == null) Texto("Para criar “$novo”, marque o músculo e o equipamento acima.", 13, cor = LocalCores.current.fraca)
                 else Pilula("Criar “$novo”", Modifier.fillMaxWidth()) {
                     val x = Exercicio(novo, m, if (q == Equipamento.CORPO) 0.0 else 2.5, q, "u${novoId()}")
@@ -226,11 +284,11 @@ fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: (
                     texto = ""
                 }
             }
-            e.catalogo.filter { it.id !in jaTem && (m == null || it.musculo == m) && (q == null || it.equipamento == q) && semAcento(novo) in semAcento(it.nome) }.forEach {
+            items(achados) {
                 val marcado = it.id in marcados
                 Pilula((if (marcado) "✓ " else "") + it.nome, Modifier.fillMaxWidth(), marcada = marcado) { marcados = if (marcado) marcados - it.id else marcados + it.id }
             }
-            Pilula("Voltar", Modifier.fillMaxWidth(), aoTocar = voltar)
+            item { Pilula("Voltar", Modifier.fillMaxWidth(), aoTocar = voltar) }
         }
     }
     // Fixo embaixo: a lista é longa e o botão não pode sumir ao rolar.

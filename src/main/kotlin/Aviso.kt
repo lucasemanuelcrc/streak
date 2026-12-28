@@ -1,0 +1,80 @@
+package app.streak
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
+
+private const val CANAL = "descanso"
+
+/** Avisa o fim do descanso quando o app não está na tela. */
+object Aviso {
+    var appVisivel = false
+
+    private fun alarmes(c: Context) = c.getSystemService(AlarmManager::class.java)
+    fun notificacoes(c: Context): NotificationManager = c.getSystemService(NotificationManager::class.java)
+    fun naHoraExata(c: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes(c).canScheduleExactAlarms()
+    fun limpar(c: Context) = notificacoes(c).cancel(1)
+
+    /** Agenda para [ate], no lugar do que estava agendado; 0 só cancela. */
+    fun agendar(c: Context, ate: Long) {
+        val toque = PendingIntent.getBroadcast(c, 0, Intent(c, FimDoDescanso::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        alarmes(c).cancel(toque)
+        if (ate <= System.currentTimeMillis()) return
+        // Sem a permissão de hora exata o Android ainda avisa, mas pode atrasar.
+        if (naHoraExata(c)) alarmes(c).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ate, toque)
+        else alarmes(c).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ate, toque)
+    }
+}
+
+class FimDoDescanso : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        if (Aviso.appVisivel) return
+        val n = Aviso.notificacoes(c)
+        n.createNotificationChannel(NotificationChannel(CANAL, "Fim do descanso", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+        val abrir = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_IMMUTABLE)
+        n.notify(
+            1,
+            Notification.Builder(c, CANAL).setSmallIcon(R.drawable.peso).setContentTitle("Descanso acabou").setContentText("Hora da próxima série.")
+                .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(abrir).setAutoCancel(true).build(),
+        )
+    }
+}
+
+/** Botão que pede o que falta para o aviso funcionar fora do app; some quando está tudo liberado. */
+@Composable
+fun PedirAviso() {
+    val c = LocalContext.current
+    fun abrir(tela: String) = c.startActivity(Intent(tela).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName).apply { if (tela == Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) data = "package:${c.packageName}".toUri() })
+    var avisa by remember { mutableStateOf(Aviso.notificacoes(c).areNotificationsEnabled()) }
+    var exato by remember { mutableStateOf(Aviso.naHoraExata(c)) }
+    var negou by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        avisa = Aviso.notificacoes(c).areNotificationsEnabled()
+        exato = Aviso.naHoraExata(c)
+        onPauseOrDispose {}
+    }
+    val pedido = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { avisa = it; negou = !it }
+    when {
+        !avisa -> Pilula("Avisar mesmo fora do app") {
+            // Depois de negada, a permissão só volta pela tela de ajustes.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !negou) pedido.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else abrir(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        }
+        !exato && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> Pilula("Avisar na hora exata") { abrir(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }
+    }
+}
