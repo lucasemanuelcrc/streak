@@ -15,8 +15,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
@@ -126,17 +126,16 @@ class MainActivity : ComponentActivity() {
             val sessao = estado.sessoes.find { it.id == sessaoAberta }
             val feito = estado.sessoes.find { it.id == resumoDe }
             val treino = estado.treinos.find { it.id == treinoAberto }
-            val treinando = andamento != null
             val tema = estado.perfil?.tema
-            val escuro = tema?.let { it == Tema.ESCURO } ?: isSystemInDarkTheme()
+            val escuro = if (tema == Tema.CELULAR) isSystemInDarkTheme() else tema == Tema.ESCURO
             // O Android guarda a escolha e abre o app já na cor certa.
             LaunchedEffect(tema) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) getSystemService(UiModeManager::class.java)
-                    .setApplicationNightMode(when (tema) { null -> UiModeManager.MODE_NIGHT_AUTO; Tema.CLARO -> UiModeManager.MODE_NIGHT_NO; Tema.ESCURO -> UiModeManager.MODE_NIGHT_YES })
+                    .setApplicationNightMode(when (tema) { Tema.CELULAR -> UiModeManager.MODE_NIGHT_AUTO; Tema.ESCURO -> UiModeManager.MODE_NIGHT_YES; else -> UiModeManager.MODE_NIGHT_NO })
             }
             // Também quando o celular muda de tema: nessa hora o Android volta a cor antiga dos ícones do alto.
-            LaunchedEffect(treinando || escuro, LocalConfiguration.current.uiMode) {
-                val barras = if (treinando || escuro) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
+            LaunchedEffect(escuro, LocalConfiguration.current.uiMode) {
+                val barras = if (escuro) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
                 enableEdgeToEdge(barras, barras)
             }
 
@@ -194,7 +193,7 @@ class MainActivity : ComponentActivity() {
             val agora = Tela(aberta, estado, andamento, feito, treino, sessao, exercicioAberto, itensFeitos, naConta)
             val guardado = rememberSaveableStateHolder()
             // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
-            val fundo = animateColorAsState(if (treinando || escuro) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo") // o treino é sempre escuro, para a academia
+            val fundo = animateColorAsState(if (escuro) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo")
 
             ComCores(escuro) { Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding()) {
                 AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState || initialState == Onde.ACHADOS) }, label = "tela") { onde ->
@@ -210,7 +209,7 @@ class MainActivity : ComponentActivity() {
                     val exercicio = tela.exercicio
                     // key: voltar e abrir outro item antes de a animação acabar não reaproveita os campos do anterior.
                     key(andamento?.inicio, feito?.id, treino?.id, sessao?.id, exercicio) {
-                        ComCores(escuro || andamento != null) {
+                        ComCores(escuro) {
                                 Box(if (saindo) Modifier.pointerInput(Unit) { semToque() } else Modifier) {
                                     when {
                                         tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil, ::entrar, trazer) {

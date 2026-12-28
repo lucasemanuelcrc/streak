@@ -398,7 +398,7 @@ private fun Descanso(ate: Long, inteiro: Int, aviso: Pair<String, () -> Unit>?, 
                     val meia = size.width / 2 * linha.floatValue
                     drawLine(LASER, Offset(center.x - meia, 1.dp.toPx()), Offset(center.x + meia, 1.dp.toPx()), 2.dp.toPx())
                 }
-                Texto(tempo(resta), 40, FontWeight.SemiBold, LASER)
+                Texto(tempo(resta), 40, FontWeight.SemiBold, LocalCores.current.verde)
                 Texto("descanso", 13, cor = LocalCores.current.fraca)
             }
             Toque("+15 s", Modifier.weight(1f)) { if (resta + 15 <= DESCANSO_MAX) mudar(15) }

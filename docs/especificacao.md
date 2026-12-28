@@ -121,9 +121,9 @@ O app **pergunta** o tipo de corpo em vez de deduzir: o IMC (peso dividido pela 
 
 ### Água
 
-- **Meta do dia:** peso × 35 ml. Com 70 kg, cerca de 2,5 L. Sem o peso, 2 L. Dá para trocar pelo valor que você quiser, que passa a valer igual todos os dias.
+- **Meta do dia:** peso × 35 ml. Com 70 kg, cerca de 2,5 L. Sem o peso, 2 L. Dá para aumentar, nunca para menos que a estimativa do dia.
 - **Dia de treino:** a estimativa soma 500 ml.
-- **Registro:** um toque em copo (250 ml) ou garrafa (500 ml), com opção de desfazer. Zera a cada dia.
+- **Registro:** um toque em copo (250 ml) ou garrafa (500 ml), com o tamanho ajustável na engrenagem da página, e opção de desfazer. Zera a cada dia.
 - **Onde fica:** página própria, aberta pela gota no alto da Hoje.
 - **Lembretes:** opcionais, de 1 em 1 a 4 em 4 horas, das 9h às 21h, e param quando a meta é cumprida. A permissão só é pedida quando você liga.
 
@@ -216,7 +216,7 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | Entrada | Login com Google, com "Continuar sem conta" |
 | Logo | O S com a barra verde, no ícone e na primeira letra do nome |
 | Água | Página própria, sem encher a Hoje |
-| Aparência | Segue o celular, ou claro ou escuro por escolha; o treino é sempre escuro |
+| Aparência | Claro por padrão; no fim da entrada escolhe-se claro, escuro ou igual ao celular; o treino segue o mesmo modo |
 | Conta, Play Store e celular real | Só com você presente |
 | Falta num dia | O app oferece o treino depois, sem mudar os dias |
 

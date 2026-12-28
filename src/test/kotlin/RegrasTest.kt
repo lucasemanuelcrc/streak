@@ -324,6 +324,7 @@ class RegrasTest {
         assertEquals(listOf(2450, 2950), listOf(false, true).map { metaDeAgua(Perfil(peso = 70.0), it) })
         assertEquals(2500, metaDeAgua(null, treina = true))
         assertEquals(3000, metaDeAgua(Perfil(peso = 70.0, agua = 3000), treina = true))
+        assertEquals(2950, metaDeAgua(Perfil(peso = 70.0, agua = 1000), treina = true)) // nunca abaixo da estimativa
         val dia = LocalDate.of(2026, 12, 28)
         val e = Estado(perfil = Perfil(peso = 70.0)).beber(COPO, dia).beber(500, dia)
         assertEquals(listOf(Agua(dia, listOf(250, 500), 2450)), e.agua)

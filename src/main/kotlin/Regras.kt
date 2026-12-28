@@ -33,7 +33,7 @@ enum class Objetivo(val nome: String, val min: Int, val max: Int) {
     MASSA("Ganhar massa", 8, 12), GORDURA("Perder gordura", 10, 15), FORCA("Ganhar força", 3, 6), SAUDE("Cuidar da saúde", 10, 15)
 }
 
-enum class Tema(val nome: String) { CLARO("Claro"), ESCURO("Escuro") }
+enum class Tema(val nome: String) { CLARO("Claro"), ESCURO("Escuro"), CELULAR("Igual ao celular") }
 
 enum class Parte(val nome: String, val unidade: String = "cm", val faixa: ClosedFloatingPointRange<Double> = 10.0..300.0) {
     PESO("Peso", "kg", 20.0..400.0), CINTURA("Cintura"), PEITO("Peito"), BRACO("Braço"), QUADRIL("Quadril"), COXA("Coxa"), PANTURRILHA("Panturrilha")
@@ -209,10 +209,11 @@ fun semanasDoMes(primeiro: LocalDate): List<List<LocalDate?>> =
 
 /** Um copo, em ml. */
 const val COPO = 250
+const val GARRAFA = 500
 
-/** A sua meta do dia em ml ou, sem ela, a estimativa: 35 ml por kg, em passos de 50, e mais 500 ml no dia de treino. */
+/** A meta do dia em ml: a estimativa (35 ml por kg, em passos de 50, e mais 500 ml no dia de treino) ou a sua, se for maior. */
 fun metaDeAgua(p: Perfil?, treina: Boolean): Int =
-    p?.agua ?: ((p?.peso?.let { (it * 35 / 50).roundToInt() * 50 } ?: 2000) + if (treina) 500 else 0)
+    maxOf(p?.agua ?: 0, (p?.peso?.let { (it * 35 / 50).roundToInt() * 50 } ?: 2000) + if (treina) 500 else 0)
 
 /** Os lembretes de água vão das 9h às 21h. Este é o próximo depois de [agora], a cada [horas] horas. */
 fun proximoLembrete(agora: LocalDateTime, horas: Int): LocalDateTime {

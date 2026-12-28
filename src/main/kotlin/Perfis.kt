@@ -34,6 +34,12 @@ private fun EscolherCorpo(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalA
     Corpo.entries.forEach { Opcao(it.nome, it == p.corpo) { mudar(p.copy(corpo = if (it == p.corpo) null else it)) } }
 }
 
+// Sem escolha, o app é claro.
+@Composable
+private fun EscolherTema(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Tema.entries.forEach { Opcao(it.nome, it == (p.tema ?: Tema.CLARO)) { mudar(p.copy(tema = it)) } }
+}
+
 @Composable
 private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     var peso by rememberSaveable { mutableStateOf(p.peso?.let(::num).orEmpty()) }
@@ -75,7 +81,7 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
     Spacer(Modifier.height(16.dp))
     Etiqueta("app")
     Column {
-        Linha("Aparência", p.tema?.nome ?: IGUAL) { aberta = "tema" }
+        Linha("Aparência", (p.tema ?: Tema.CLARO).nome) { aberta = "tema" }
         remember { Atalho.pedir(context) }?.let { Linha("Pôr o treino do dia na tela inicial", seta = false, aoTocar = it) }
     }
     if (Nuvem.ligada) conta()
@@ -118,8 +124,7 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
         )
         "tema" -> Folha(fechar) { escolher ->
             titulo("Aparência")
-            (listOf(null) + Tema.entries).forEach { Linha(it?.nome ?: IGUAL, seta = false, marcada = it == p.tema) { escolher { mudar(p.copy(tema = it)) } } }
-            nota("O treino é sempre escuro.")
+            Tema.entries.forEach { Linha(it.nome, seta = false, marcada = it == (p.tema ?: Tema.CLARO)) { escolher { mudar(p.copy(tema = it)) } } }
         }
         "descanso" -> Folha(fechar) {
             titulo("Descanso padrão")
@@ -130,8 +135,7 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
     }
 }
 
-private const val IGUAL = "Igual ao celular"
-private const val PERGUNTAS = 3
+private const val PERGUNTAS = 4
 
 /** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. [entrar] recebe o que fazer se a conta não tem cópia. */
 @Composable
@@ -153,8 +157,8 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, entrar: (semCopia: () -> Unit
                     }
                 }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 92.dp, bottom = 20.dp), Arrangement.spacedBy(32.dp)) {
-                Texto(when (n) { 1 -> "Qual é o seu objetivo?"; 2 -> "Como você se vê?"; else -> "Seu peso e altura" }, 38, FontWeight.SemiBold)
-                when (n) { 1 -> EscolherObjetivo(p, mudar); 2 -> EscolherCorpo(p, mudar); else -> Medidas(p, mudar) }
+                Texto(when (n) { 1 -> "Qual é o seu objetivo?"; 2 -> "Como você se vê?"; 3 -> "Seu peso e altura"; else -> "Qual modo de cor?" }, 38, FontWeight.SemiBold)
+                when (n) { 1 -> EscolherObjetivo(p, mudar); 2 -> EscolherCorpo(p, mudar); 3 -> Medidas(p, mudar); else -> EscolherTema(p, mudar) }
             }
         }
         // Parada por cima, enquanto as perguntas passam por baixo.

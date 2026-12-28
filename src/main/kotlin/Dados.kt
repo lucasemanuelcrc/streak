@@ -101,7 +101,7 @@ data class Andamento(
 )
 
 /** Tudo é opcional. [altura] em centímetros; [descanso], em segundos, é o de um exercício novo; [agua] é a meta em ml que você escolheu; [esforco]
- * pergunta quantas repetições sobraram; [lembrete] é de quantas em quantas horas lembrar da água, ou 0; [tema] nulo segue o celular. */
+ * pergunta quantas repetições sobraram; [lembrete] é de quantas em quantas horas lembrar da água, ou 0; [tema] nulo é claro; [copo] e [garrafa], em ml, são os seus. */
 @Entity
 data class Perfil(
     val objetivo: Objetivo? = null,
@@ -113,6 +113,8 @@ data class Perfil(
     @ColumnInfo(defaultValue = "0") val esforco: Boolean = false,
     @ColumnInfo(defaultValue = "0") val lembrete: Int = 0,
     val tema: Tema? = null,
+    @ColumnInfo(defaultValue = "250") val copo: Int = COPO,
+    @ColumnInfo(defaultValue = "500") val garrafa: Int = GARRAFA,
     @PrimaryKey val id: Int = 1,
 )
 
@@ -166,9 +168,9 @@ data class Estado(
         return copy(notas = notas.filter { it.exercicio != exercicio } + if (nova.texto.isBlank() && nova.salto == null && nova.barra == null) emptyList() else listOf(nova))
     }
     fun aguaDe(dia: LocalDate) = agua.find { it.dia == dia }?.ml ?: 0
-    fun metaDeAgua(dia: LocalDate): Int {
+    fun metaDeAgua(dia: LocalDate, p: Perfil? = perfil): Int {
         val doDia = ativo?.let { situacao(treinosDe(it.id), sessoes, it, dia).first }
-        return metaDeAgua(perfil, treina = doDia == Situacao.TREINO || sessoes.any { it.dia == dia })
+        return metaDeAgua(p, treina = doDia == Situacao.TREINO || sessoes.any { it.dia == dia })
     }
     fun beber(ml: Int, dia: LocalDate) = comAgua(Agua(dia, agua.find { it.dia == dia }?.copos.orEmpty() + ml, metaDeAgua(dia)))
     fun semOUltimoCopo(dia: LocalDate) = agua.find { it.dia == dia }?.let { comAgua(it.copy(copos = it.copos.dropLast(1))) } ?: this
@@ -228,7 +230,7 @@ fun conciliar(base: Estado, aqui: Estado, la: Estado): Estado {
         agua = lista({ it.agua }) { it.dia }.sortedBy { it.dia },
         medidas = lista({ it.medidas }) { it.parte to it.dia }.sortedBy { it.dia },
         perfil = if (aqui.perfil == null && la.perfil == null) null else Perfil(
-            vale { it.objetivo }, vale { it.corpo }, vale { it.peso }, vale { it.altura }, vale { it.descanso }, vale { it.agua }, vale { it.esforco }, vale { it.lembrete }, vale { it.tema },
+            vale { it.objetivo }, vale { it.corpo }, vale { it.peso }, vale { it.altura }, vale { it.descanso }, vale { it.agua }, vale { it.esforco }, vale { it.lembrete }, vale { it.tema }, vale { it.copo }, vale { it.garrafa },
         ),
     )
 }
@@ -304,8 +306,8 @@ interface StreakDao {
 
 @Database(
     entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class, Copia::class],
-    version = 6,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+    version = 7,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -389,12 +391,12 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
     )
 }
 
-private const val VERSAO = 7
+private const val VERSAO = 8
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
     put("versao", VERSAO)
-    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua).put("esforco", it.esforco).put("lembrete", it.lembrete).put("tema", it.tema?.name)) }
+    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua).put("esforco", it.esforco).put("lembrete", it.lembrete).put("tema", it.tema?.name).put("copo", it.copo).put("garrafa", it.garrafa)) }
     put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto); put("salto", it.salto); put("barra", it.barra) })
     put("medidas", array(medidas) { put("parte", it.parte.name); put("dia", it.dia.toString()); put("valor", it.valor) })
     put("agua", array(agua) { put("dia", it.dia.toString()); put("copos", JSONArray(it.copos)); put("meta", it.meta) })
@@ -436,6 +438,7 @@ fun estadoDe(json: String): Estado = JSONObject(json).run {
                 if (has("objetivo")) Objetivo.valueOf(getString("objetivo")) else null, if (has("corpo")) Corpo.valueOf(getString("corpo")) else null,
                 numero("peso"), numero("altura")?.toInt(), optInt("descanso", 90), numero("agua")?.toInt(),
                 optBoolean("esforco"), optInt("lembrete"), if (has("tema")) Tema.valueOf(getString("tema")) else null,
+                optInt("copo", COPO), optInt("garrafa", GARRAFA),
             )
         },
         notas = lista("notas").lista { Nota(it.getString("e"), it.optString("texto"), it.numero("salto"), it.numero("barra")) },
