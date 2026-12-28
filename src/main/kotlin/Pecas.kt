@@ -1,6 +1,8 @@
 package app.streak
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +81,21 @@ fun Cabecalho(titulo: String, voltar: () -> Unit, acao: @Composable () -> Unit =
         Icone(R.drawable.seta, "Voltar", Modifier.offset(x = (-19).dp), 180f, aoTocar = voltar)
         Texto(titulo, 28, FontWeight.SemiBold, modifier = Modifier.weight(1f).offset(x = (-20).dp))
         acao()
+    }
+}
+
+/**
+ * O que muda de [chave] chega deslizando de leve, de baixo ou, com [deCima], de cima. O valor novo já vale no toque;
+ * só o desenho se move, sem mexer no resto da tela.
+ */
+@Composable
+fun Modifier.chega(chave: Any?, deCima: Boolean = false): Modifier {
+    val estreia = remember { booleanArrayOf(true) }
+    val falta = remember(chave) { Animatable(if (estreia[0]) 0f else 1f).also { estreia[0] = false } }
+    LaunchedEffect(falta) { falta.animateTo(0f, tween(200, easing = PRONTO)) }
+    return graphicsLayer {
+        alpha = 1f - falta.value
+        translationY = falta.value * size.height * if (deCima) -0.4f else 0.4f
     }
 }
 

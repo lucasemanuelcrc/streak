@@ -45,7 +45,7 @@ private class Tela(
 )
 
 /** Começa rápido e termina suave: o grosso do movimento sai nos primeiros quadros, para o toque parecer imediato. */
-private val PRONTO = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+val PRONTO = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /** Uma tela esmaece enquanto a outra entra deslizando de leve, no sentido da navegação. */
 fun passagem(avanca: Boolean): ContentTransform {

@@ -27,7 +27,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -79,17 +81,21 @@ private fun Redondo(sinal: String, nome: String, aoTocar: () -> Unit) =
         Alignment.Center,
     ) { Texto(sinal, 24) }
 
-/** Um número grande entre menos e mais. Tocar no número abre o teclado. */
+/** Um número grande entre menos e mais, que rola para o lado da mudança. Tocar no número abre o teclado. */
 @Composable
-private fun Ajuste(rotulo: String, valor: String, unidade: String, apertado: Boolean, menos: () -> Unit, mais: () -> Unit, digitar: () -> Unit) =
+private fun Ajuste(rotulo: String, numero: Double, unidade: String, apertado: Boolean, menos: () -> Unit, mais: () -> Unit, digitar: () -> Unit) {
+    val valor = num(numero)
+    val anterior = remember { doubleArrayOf(numero) }
+    val desceu = remember(numero) { (numero < anterior[0]).also { anterior[0] = numero } }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Redondo("−", "Diminuir $rotulo", menos)
         Row(Modifier.weight(1f).clickable(onClickLabel = "Digitar $rotulo", onClick = digitar), Arrangement.Center) {
-            Texto(valor, if (apertado || (valor + unidade).length > 6) 52 else 68, FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+            Texto(valor, if (apertado || (valor + unidade).length > 6) 52 else 68, FontWeight.SemiBold, modifier = Modifier.alignByBaseline().chega(numero, deCima = desceu))
             Texto(unidade, 18, cor = LocalCores.current.fraca, modifier = Modifier.padding(start = 8.dp).alignByBaseline())
         }
         Redondo("+", "Aumentar $rotulo", mais)
     }
+}
 
 /** O peso no fio com uma frase embaixo, para quando não há número a mostrar. */
 @Composable
@@ -136,6 +142,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
     val view = LocalView.current
     DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
 
+    val toque = LocalHapticFeedback.current
     val context = LocalContext.current
     LaunchedEffect(andamento.descansoAte) {
         if (andamento.descansoAte <= System.currentTimeMillis()) return@LaunchedEffect
@@ -196,7 +203,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
                         Icone(R.drawable.mais, "Mais opções", Modifier.offset(x = 12.dp), cor = c.fraca) { menu = true }
                     }
                     if (!tudoFeito) {
-                        Texto(e.nomeDe(item.exercicio), 38, FontWeight.SemiBold)
+                        Texto(e.nomeDe(item.exercicio), 38, FontWeight.SemiBold, modifier = Modifier.chega(item.exercicio))
                         FioDasSeries(feitasAqui.size, item.tipos.size)
                         val partes = listOfNotNull(
                             if (feitasAqui.size < item.tipos.size) "Série ${feitasAqui.size + 1} de ${item.tipos.size}" else "Série extra",
@@ -209,8 +216,8 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
                 }
             }
             if (!tudoFeito) Column(Modifier.padding(top = altura * 0.02f), Arrangement.spacedBy(altura * 0.045f)) {
-                Ajuste("carga", num(kg), if (exercicio?.salto == 0.0) "kg extra" else "kg", altura < 680.dp, { kg = (kg - 2.5).coerceAtLeast(0.0) }, { kg += 2.5 }) { digitando = "kg" }
-                Ajuste("repetições", "$reps", "reps", altura < 680.dp, { reps = (reps - 1).coerceAtLeast(1) }, { reps++ }) { digitando = "reps" }
+                Ajuste("carga", kg, if (exercicio?.salto == 0.0) "kg extra" else "kg", altura < 680.dp, { kg = (kg - 2.5).coerceAtLeast(0.0) }, { kg += 2.5 }) { digitando = "kg" }
+                Ajuste("repetições", reps.toDouble(), "reps", altura < 680.dp, { reps = (reps - 1).coerceAtLeast(1) }, { reps++ }) { digitando = "reps" }
             }
             // Sobra igual em cima e embaixo dos números.
             Spacer(Modifier)
@@ -219,8 +226,9 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // Do mesmo tamanho com e sem descanso, para os botões de cima não saírem do lugar.
             val aviso = avisoFaltando()
-            Box(Modifier.fillMaxWidth().heightIn(min = if (aviso == null) 76.dp else 128.dp).padding(bottom = 12.dp), Alignment.Center) {
-                Descanso(andamento.descansoAte, aviso, { mudar(andamento.copy(descansoAte = 0)) }) {
+            Box(Modifier.fillMaxWidth().heightIn(min = if (aviso == null) 88.dp else 140.dp).padding(bottom = 12.dp), Alignment.Center) {
+                val inteiro = if (ultimo >= 0) depoisDe(itens, andamento.series, ultimo).second else 0
+                Descanso(andamento.descansoAte, inteiro, aviso, { mudar(andamento.copy(descansoAte = 0)) }) {
                     if (!tudoFeito) Texto(if (tipo == Tipo.NORMAL) sugestao.porque else tipo.dica, cor = c.fraca, centro = true)
                 }
             }
@@ -228,6 +236,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
             else Botao("Série feita", fundo = LASER) {
                 val series = andamento.series + Serie(item.exercicio, kg, reps, tipo)
                 val descanso = depoisDe(itens, series, atual).second
+                toque.performHapticFeedback(HapticFeedbackType.Confirm)
                 escolhido = -1
                 mudar(andamento.copy(series = series, descansoAte = if (descanso > 0) System.currentTimeMillis() + descanso * 1000L else 0))
             }
@@ -287,15 +296,30 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
 
 const val DESCANSO_MAX = 600
 
-/** O relógio fica só aqui, para a contagem não refazer a tela inteira do treino. Sem descanso correndo, mostra o [resto]. */
+/**
+ * O relógio fica só aqui, para a contagem não refazer a tela inteira do treino. Sem descanso correndo, mostra o [resto].
+ * A linha começa cheia nos segundos de [inteiro] e encurta até sumir.
+ */
 @Composable
-private fun Descanso(ate: Long, aviso: Pair<String, () -> Unit>?, pular: () -> Unit, resto: @Composable () -> Unit) {
+private fun Descanso(ate: Long, inteiro: Int, aviso: Pair<String, () -> Unit>?, pular: () -> Unit, resto: @Composable () -> Unit) {
     fun falta() = ((ate - System.currentTimeMillis() + 999) / 1000).coerceIn(0, DESCANSO_MAX.toLong()).toInt()
     var resta by remember(ate) { mutableIntStateOf(falta()) }
-    LaunchedEffect(ate) { while (resta > 0) { delay(250); resta = falta() } }
+    val linha = remember(ate) { mutableFloatStateOf(0f) }
+    LaunchedEffect(ate, inteiro) {
+        while (resta > 0) {
+            linha.floatValue = ((ate - System.currentTimeMillis()) / (inteiro.coerceAtLeast(1) * 1000f)).coerceIn(0f, 1f)
+            delay(100)
+            resta = falta()
+        }
+    }
     if (resta == 0) return resto()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.clickable(role = Role.Button, onClick = pular).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Lida só ao desenhar, para não refazer o texto a cada passo.
+            Canvas(Modifier.width(160.dp).height(12.dp)) {
+                val meia = size.width / 2 * linha.floatValue
+                drawLine(LASER, Offset(center.x - meia, 1.dp.toPx()), Offset(center.x + meia, 1.dp.toPx()), 2.dp.toPx())
+            }
             Texto(tempo(resta), 40, FontWeight.SemiBold, LASER)
             Texto("descanso · toque para pular", 13, cor = LocalCores.current.fraca)
         }
