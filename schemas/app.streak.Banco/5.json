@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "a4d6fe6996e553d542c8d2ca4785c23b",
+    "identityHash": "71eab368a37d5009cddebb2f5f25df86",
     "entities": [
       {
         "tableName": "Programa",
@@ -108,7 +108,7 @@
       },
       {
         "tableName": "Sessao",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `dia` INTEGER NOT NULL, `treino` INTEGER, `nome` TEXT NOT NULL, `inicio` INTEGER NOT NULL, `fim` INTEGER NOT NULL, `series` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `dia` INTEGER NOT NULL, `treino` INTEGER, `nome` TEXT NOT NULL, `inicio` INTEGER NOT NULL, `fim` INTEGER NOT NULL, `series` TEXT NOT NULL, `nota` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -150,6 +150,13 @@
             "columnName": "series",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "nota",
+            "columnName": "nota",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -262,7 +269,7 @@
       },
       {
         "tableName": "Perfil",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`objetivo` TEXT, `corpo` TEXT, `peso` REAL, `altura` INTEGER, `descanso` INTEGER NOT NULL DEFAULT 90, `agua` INTEGER, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`objetivo` TEXT, `corpo` TEXT, `peso` REAL, `altura` INTEGER, `descanso` INTEGER NOT NULL DEFAULT 90, `agua` INTEGER, `esforco` INTEGER NOT NULL DEFAULT 0, `lembrete` INTEGER NOT NULL DEFAULT 0, `tema` TEXT, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "objetivo",
@@ -297,6 +304,25 @@
             "affinity": "INTEGER"
           },
           {
+            "fieldPath": "esforco",
+            "columnName": "esforco",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "lembrete",
+            "columnName": "lembrete",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "tema",
+            "columnName": "tema",
+            "affinity": "TEXT"
+          },
+          {
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "INTEGER",
@@ -312,7 +338,7 @@
       },
       {
         "tableName": "Nota",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`exercicio` TEXT NOT NULL, `texto` TEXT NOT NULL, `salto` REAL, PRIMARY KEY(`exercicio`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`exercicio` TEXT NOT NULL, `texto` TEXT NOT NULL, `salto` REAL, `barra` REAL, PRIMARY KEY(`exercicio`))",
         "fields": [
           {
             "fieldPath": "exercicio",
@@ -329,6 +355,11 @@
           {
             "fieldPath": "salto",
             "columnName": "salto",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "barra",
+            "columnName": "barra",
             "affinity": "REAL"
           }
         ],
@@ -368,11 +399,42 @@
             "dia"
           ]
         }
+      },
+      {
+        "tableName": "Medida",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`parte` TEXT NOT NULL, `dia` INTEGER NOT NULL, `valor` REAL NOT NULL, PRIMARY KEY(`parte`, `dia`))",
+        "fields": [
+          {
+            "fieldPath": "parte",
+            "columnName": "parte",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dia",
+            "columnName": "dia",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valor",
+            "columnName": "valor",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "parte",
+            "dia"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a4d6fe6996e553d542c8d2ca4785c23b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '71eab368a37d5009cddebb2f5f25df86')"
     ]
   }
 }

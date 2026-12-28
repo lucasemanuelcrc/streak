@@ -176,10 +176,11 @@ class RegrasTest {
         val cheio = Estado(
             programas = listOf(Programa(1, "p", Divisao.ABC, dia, ativo = true, pulados = listOf(dia))),
             treinos = listOf(Treino(2, 1, "A", 0, 5, juntar(listOf(Item("Supino reto", listOf(Tipo.AQUECIMENTO, Tipo.NORMAL, Tipo.DROP), 6, 10, 60), Item("u1")), 0))),
-            sessoes = listOf(Sessao(3, dia, 2, "A", 10, 20, listOf(Serie("Supino reto", 52.5, 8, Tipo.FALHA))), Sessao(4, dia, null, "Treino livre", 30, 40, listOf(Serie("u1", 0.0, 12)))),
+            sessoes = listOf(Sessao(3, dia, 2, "A", 10, 20, listOf(Serie("Supino reto", 52.5, 8, Tipo.FALHA, 0)), "dormi mal"), Sessao(4, dia, null, "Treino livre", 30, 40, listOf(Serie("u1", 0.0, 12)))),
             proprios = listOf(Exercicio("Meu", Musculo.COSTAS, 5.0, Equipamento.POLIA, "u1")),
-            perfil = Perfil(Objetivo.FORCA, Corpo.MAGRO, 70.5, 175, 60, 3000),
-            notas = listOf(Nota("u1", "banco 3", 1.0)),
+            perfil = Perfil(Objetivo.FORCA, Corpo.MAGRO, 70.5, 175, 60, 3000, true, 2, Tema.ESCURO),
+            notas = listOf(Nota("u1", "banco 3", 1.0, 10.0)),
+            medidas = listOf(Medida(Parte.PESO, dia, 70.5), Medida(Parte.CINTURA, dia, 82.0)),
             agua = listOf(Agua(dia, listOf(250, 500), 2500)),
         )
         assertEquals(cheio, estadoDe(cheio.paraJson()))
@@ -222,6 +223,47 @@ class RegrasTest {
         val mudado = e.comSalto("Supino reto", 5.0).comNota("Supino reto", "banco 3").comNota("Supino reto", "")
         assertEquals(5.0, mudado.catalogo.first { it.id == "Supino reto" }.salto, 0.0)
         assertEquals(22.0 to 8, preparar(Item("a"), Tipo.DROP, listOf(Serie("a", 28.0, 8)), Sugestao(28.0, 8, ""), 2.0))
+    }
+
+    @Test fun anilhasDeCadaLado() {
+        assertEquals(listOf(20.0, 5.0) to 0.0, anilhas(70.0, 20.0))
+        assertEquals(listOf(15.0, 1.25) to 0.0, anilhas(52.5, 20.0))
+        assertEquals(listOf(2.5) to 1.0, anilhas(26.0, 20.0))
+        assertEquals(emptyList<Double>() to 0.0, anilhas(20.0, 20.0))
+        assertEquals(emptyList<Double>() to 0.0, anilhas(10.0, 20.0))
+        assertEquals(List(5) { 20.0 } to 0.0, anilhas(220.0, 20.0))
+    }
+
+    @Test fun aquecimentoSobeAteACarga() {
+        assertEquals(listOf(40.0 to 8, 60.0 to 5, 80.0 to 3), aquecer(3, item, 100.0))
+        assertEquals(listOf(20.0 to 8, 32.5 to 3), aquecer(2, item, 40.0, barra = 20.0))
+        assertEquals(listOf(15.0 to 12), aquecer(1, item, 15.0, barra = 20.0))
+        val i = item.copy(tipos = List(2) { Tipo.AQUECIMENTO } + Tipo.NORMAL)
+        val s = Sugestao(100.0, 8, "")
+        val feitas = listOf(Serie(i.exercicio, 40.0, 8, Tipo.AQUECIMENTO), Serie(i.exercicio, 80.0, 3, Tipo.AQUECIMENTO))
+        assertEquals(listOf(40.0 to 8, 80.0 to 3, 80.0 to 3), (0..2).map { preparar(i, Tipo.AQUECIMENTO, feitas.take(it), s) })
+        assertEquals(100.0 to 8, preparar(i, Tipo.NORMAL, feitas, s))
+    }
+
+    @Test fun piramideSobeACargaEDesceAsRepeticoes() {
+        val i = Modelo.PIRAMIDE.monta(item)
+        val feitas = mutableListOf<Serie>()
+        repeat(4) { preparar(i, Tipo.PIRAMIDE, feitas, Sugestao(100.0, 6, "")).let { (kg, reps) -> feitas += Serie(i.exercicio, kg, reps, Tipo.PIRAMIDE) } }
+        assertEquals(listOf(70.0 to 12, 80.0 to 10, 90.0 to 8, 100.0 to 6), feitas.map { it.kg to it.reps })
+        // série além das planejadas repete a última; a primeira vez e o peso do corpo começam do zero
+        assertEquals(100.0 to 6, preparar(i, Tipo.PIRAMIDE, feitas, Sugestao(100.0, 6, "")))
+        assertEquals(0.0 to 10, preparar(i, Tipo.PIRAMIDE, listOf(Serie(i.exercicio, 0.0, 12, Tipo.PIRAMIDE)), Sugestao(0.0, 6, "")))
+        // sobe de carga quando a última série passa duas do mínimo
+        assertEquals(100.0, sugerir(i, 2.5, feitas).kg, 0.0)
+        assertEquals(102.5, sugerir(i, 2.5, feitas.dropLast(1) + Serie(i.exercicio, 100.0, 8, Tipo.PIRAMIDE)).kg, 0.0)
+    }
+
+    @Test fun sobrandoMuitoACargaSobe() {
+        val i = item.copy(tipos = List(3) { Tipo.NORMAL }, min = 8, max = 12)
+        fun feitas(vararg sobra: Int?) = sobra.map { Serie(i.exercicio, 50.0, 9, sobra = it) }
+        assertEquals(52.5, sugerir(i, 2.5, feitas(3, 4, 3)).kg, 0.0)
+        assertEquals(50.0, sugerir(i, 2.5, feitas(3, 4, 1)).kg, 0.0)
+        assertEquals(50.0, sugerir(i, 2.5, feitas(3, 4, null)).kg, 0.0)
     }
 
     @Test fun aguaDoDia() {

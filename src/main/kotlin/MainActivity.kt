@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
                                         andamento != null -> Treinando(
                                             tela.estado, andamento,
                                             mudar = { mudar(estado.copy(andamento = it)) },
+                                            salvar = ::mudar,
                                             criar = ::criar,
                                             detalhe = detalhe,
                                             terminar = terminar@{
@@ -209,6 +210,7 @@ class MainActivity : ComponentActivity() {
                                             val origem = estado.treinos.find { it.id == feito.treino && it.itens != itens }
                                             Resumo(
                                                 tela.estado, feito,
+                                                anotar = { nota -> mudar(estado.copy(sessoes = estado.sessoes.map { if (it.id == feito.id) it.copy(nota = nota) else it })) },
                                                 salvarNoTreino = origem?.let { o -> { mudar(estado.copy(treinos = estado.treinos.map { if (it.id == o.id) o.copy(itens = itens) else it })) } },
                                                 fechar = { resumoDe = null },
                                             )

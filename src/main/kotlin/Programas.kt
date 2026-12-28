@@ -180,7 +180,7 @@ fun TelaTreino(e: Estado, t: Treino, mudar: (Estado) -> Unit, comecar: () -> Uni
             Column {
                 blocos(t.itens).forEach { bloco ->
                     if (bloco.size > 1) { Spacer(Modifier.height(12.dp)); Etiqueta(nomeDoBloco(bloco.size)) }
-                    bloco.forEach { Linha(e.nomeDe(it.exercicio), "${it.principais} × ${it.min}–${it.max}", antes = { Mini(e.exercicio(it.exercicio)) }) { abrirExercicio(it.exercicio) } }
+                    bloco.forEach { Linha(e.nomeDe(it.exercicio), "${it.principais} × ${it.faixa()}", antes = { Mini(e.exercicio(it.exercicio)) }) { abrirExercicio(it.exercicio) } }
                 }
             }
         }
@@ -249,6 +249,7 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exerci
     var saindo by remember { mutableStateOf(false) }
     var vendo by remember { mutableStateOf<String?>(null) }
     var tipoDe by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var montando by remember { mutableStateOf<Int?>(null) }
 
     if (buscando) return Buscar(e, itens.map { it.exercicio }, criar, { buscando = false }) { novos ->
         itens = itens + novos.map { e.novoItem(it) }
@@ -281,11 +282,26 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exerci
                 Fileira {
                     if (i > 0) Pilula("↑", Modifier.semantics { contentDescription = "Subir" }) { itens = moverItem(itens, i, -1) }
                     if (i < itens.lastIndex) Pilula("↓", Modifier.semantics { contentDescription = "Descer" }) { itens = moverItem(itens, i, 1) }
+                    Pilula("Montar séries") { montando = i }
                     Pilula("Detalhes") { vendo = item.exercicio }
                     Pilula("Tirar") { itens = tirar(itens, i) }
                     if (item == bloco.last() && i < itens.lastIndex) Pilula("Juntar com o próximo") { itens = juntar(itens, i) }
                     if (item == bloco.last() && bloco.size > 1) Pilula("Separar") { itens = itens.map { if (it in bloco) it.copy(grupo = 0) else it } }
                 }
+            }
+        }
+        montando?.let { i ->
+            Folha({ montando = null }) { escolher ->
+                Texto("Montar séries", 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+                fun montar(f: (Item) -> Item) {
+                    val novo = f(itens[i]).let { it.copy(tipos = itens[i].tipos.filter { t -> t == Tipo.AQUECIMENTO } + it.tipos) }
+                    // No bi-set o descanso é um só.
+                    val bloco = blocos(itens).first { itens[i] in it }
+                    itens = itens.map { if (it === itens[i]) novo else if (it in bloco) it.copy(descanso = novo.descanso) else it }
+                }
+                val simples = e.novoItem(itens[i].exercicio)
+                Linha("Simples", detalhe = "${simples.tipos.size} séries de ${simples.min} a ${simples.max}, na faixa do seu objetivo.", seta = false) { escolher { montar { it.copy(tipos = simples.tipos, min = simples.min, max = simples.max, descanso = simples.descanso) } } }
+                Modelo.entries.forEach { Linha(it.nome, detalhe = it.dica, seta = false) { escolher { montar(it.monta) } } }
             }
         }
         tipoDe?.let { (i, n) ->

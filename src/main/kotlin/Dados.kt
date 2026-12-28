@@ -43,10 +43,11 @@ data class Item(
     val principais get() = tipos.count { it.principal }
 }
 
-data class Serie(val exercicio: String, val kg: Double, val reps: Int, val tipo: Tipo = Tipo.NORMAL)
+/** [sobra]: quantas repetições ainda dava, se você marcou. */
+data class Serie(val exercicio: String, val kg: Double, val reps: Int, val tipo: Tipo = Tipo.NORMAL, val sobra: Int? = null)
 
 /** As séries que valem para a progressão e para a conta por músculo. */
-val Tipo.principal get() = this == Tipo.NORMAL || this == Tipo.FALHA
+val Tipo.principal get() = this == Tipo.NORMAL || this == Tipo.FALHA || this == Tipo.PIRAMIDE
 
 /** A agenda vale a partir de [desde]; [pulados] são os dias em que você dispensou o treino. */
 @Entity
@@ -80,6 +81,7 @@ data class Sessao(
     val inicio: Long,
     val fim: Long,
     val series: List<Serie>,
+    @ColumnInfo(defaultValue = "") val nota: String = "",
 )
 
 /** Treino em andamento: gravado a cada série, para não se perder se o Android fechar o app. */
@@ -95,7 +97,8 @@ data class Andamento(
     @PrimaryKey val id: Int = 1,
 )
 
-/** Tudo é opcional. [altura] em centímetros; [descanso], em segundos, é o de um exercício novo; [agua] é a meta em ml que você escolheu. */
+/** Tudo é opcional. [altura] em centímetros; [descanso], em segundos, é o de um exercício novo; [agua] é a meta em ml que você escolheu; [esforco]
+ * pergunta quantas repetições sobraram; [lembrete] é de quantas em quantas horas lembrar da água, ou 0; [tema] nulo segue o celular. */
 @Entity
 data class Perfil(
     val objetivo: Objetivo? = null,
@@ -104,18 +107,25 @@ data class Perfil(
     val altura: Int? = null,
     @ColumnInfo(defaultValue = "90") val descanso: Int = 90,
     val agua: Int? = null,
+    @ColumnInfo(defaultValue = "0") val esforco: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val lembrete: Int = 0,
+    val tema: Tema? = null,
     @PrimaryKey val id: Int = 1,
 )
 
-/** O que você ajustou num exercício, do catálogo ou seu: a anotação e, se mudou, de quanto em quanto a carga sobe. */
+/** O que você ajustou num exercício, do catálogo ou seu: a anotação e, se mudou, de quanto em quanto a carga sobe e o peso da barra. */
 @Entity
-data class Nota(@PrimaryKey val exercicio: String, val texto: String, val salto: Double? = null)
+data class Nota(@PrimaryKey val exercicio: String, val texto: String, val salto: Double? = null, val barra: Double? = null)
 
 /** O que você bebeu num dia, copo a copo, em ml, e a [meta] que valia nele. */
 @Entity
 data class Agua(@PrimaryKey val dia: LocalDate, val copos: List<Int>, val meta: Int) {
     val ml get() = copos.sum()
 }
+
+/** Uma medida do corpo: uma por dia de cada [parte]. */
+@Entity(primaryKeys = ["parte", "dia"])
+data class Medida(val parte: Parte, val dia: LocalDate, val valor: Double)
 
 data class Estado(
     val programas: List<Programa> = emptyList(),
@@ -126,6 +136,7 @@ data class Estado(
     val perfil: Perfil? = null,
     val notas: List<Nota> = emptyList(),
     val agua: List<Agua> = emptyList(),
+    val medidas: List<Medida> = emptyList(),
 ) {
     val catalogo by lazy {
         val saltos = notas.associate { it.exercicio to it.salto }
@@ -140,9 +151,11 @@ data class Estado(
     fun notaDe(exercicio: String) = notas.find { it.exercicio == exercicio }?.texto.orEmpty()
     fun comNota(exercicio: String, texto: String) = ajustar(exercicio) { it.copy(texto = texto) }
     fun comSalto(exercicio: String, salto: Double) = ajustar(exercicio) { it.copy(salto = salto) }
+    fun barraDe(exercicio: String) = notas.find { it.exercicio == exercicio }?.barra ?: BARRA
+    fun comBarra(exercicio: String, barra: Double) = ajustar(exercicio) { it.copy(barra = barra) }
     private fun ajustar(exercicio: String, f: (Nota) -> Nota): Estado {
         val nova = f(notas.find { it.exercicio == exercicio } ?: Nota(exercicio, ""))
-        return copy(notas = notas.filter { it.exercicio != exercicio } + if (nova.texto.isBlank() && nova.salto == null) emptyList() else listOf(nova))
+        return copy(notas = notas.filter { it.exercicio != exercicio } + if (nova.texto.isBlank() && nova.salto == null && nova.barra == null) emptyList() else listOf(nova))
     }
     fun aguaDe(dia: LocalDate) = agua.find { it.dia == dia }?.ml ?: 0
     fun metaDeAgua(dia: LocalDate): Int {
@@ -174,6 +187,7 @@ data class Estado(
             proprios = juntar(proprios, de.proprios) { it.id },
             notas = juntar(notas, de.notas) { it.exercicio },
             agua = juntar(agua, de.agua) { it.dia }.sortedBy { it.dia },
+            medidas = juntar(medidas, de.medidas) { it.parte to it.dia }.sortedBy { it.dia },
             perfil = if (perfil == null || perfil == Perfil()) de.perfil ?: perfil else perfil,
         )
     }
@@ -191,8 +205,8 @@ private fun itens(l: List<Item>) = array(l) {
 private fun JSONArray.itens() = lista {
     Item(it.getString("e"), tipos(if (it.has("t")) it.getString("t") else "N".repeat(it.getInt("s"))), it.getInt("min"), it.getInt("max"), it.optInt("d", 90), it.optInt("g"))
 }
-private fun series(l: List<Serie>) = array(l) { put("e", it.exercicio); put("kg", it.kg); put("r", it.reps); put("t", it.tipo.sigla.toString()) }
-private fun JSONArray.series() = lista { Serie(it.getString("e"), it.getDouble("kg"), it.getInt("r"), tipos(it.optString("t", "N")).first()) }
+private fun series(l: List<Serie>) = array(l) { put("e", it.exercicio); put("kg", it.kg); put("r", it.reps); put("t", it.tipo.sigla.toString()); put("s", it.sobra) }
+private fun JSONArray.series() = lista { Serie(it.getString("e"), it.getDouble("kg"), it.getInt("r"), tipos(it.optString("t", "N")).first(), if (it.has("s")) it.getInt("s") else null) }
 
 class Conversores {
     @TypeConverter fun deDia(d: LocalDate): Long = d.toEpochDay()
@@ -217,6 +231,7 @@ interface StreakDao {
     @Query("SELECT * FROM Perfil") fun perfil(): Perfil?
     @Query("SELECT * FROM Nota") fun notas(): List<Nota>
     @Query("SELECT * FROM Agua ORDER BY dia") fun agua(): List<Agua>
+    @Query("SELECT * FROM Medida ORDER BY dia") fun medidas(): List<Medida>
 
     @Upsert fun salvarProgramas(l: List<Programa>)
     @Upsert fun salvarTreinos(l: List<Treino>)
@@ -226,6 +241,7 @@ interface StreakDao {
     @Upsert fun salvar(p: Perfil)
     @Upsert fun salvarNotas(l: List<Nota>)
     @Upsert fun salvarAgua(l: List<Agua>)
+    @Upsert fun salvarMedidas(l: List<Medida>)
 
     @Delete fun apagarProgramas(l: List<Programa>)
     @Delete fun apagarTreinos(l: List<Treino>)
@@ -233,11 +249,12 @@ interface StreakDao {
     @Delete fun apagarExercicios(l: List<Exercicio>)
     @Delete fun apagarNotas(l: List<Nota>)
     @Delete fun apagarAgua(l: List<Agua>)
+    @Delete fun apagarMedidas(l: List<Medida>)
     @Query("DELETE FROM Andamento") fun apagarAndamento()
 }
 
 @Database(
-    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class],
+    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class],
     version = 5,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
@@ -265,7 +282,7 @@ class Cofre(context: Context) {
     // shortcut: a abertura espera a leitura inteira; carregar aos poucos quando o histórico pesar.
     fun ler(): Estado = FILA.submit<Estado> {
         importar()
-        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas(), dao.agua())
+        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas(), dao.agua(), dao.medidas())
     }.get()
 
     fun gravar(antes: Estado, depois: Estado) = FILA.execute { gravarJa(antes, depois) }
@@ -278,6 +295,7 @@ class Cofre(context: Context) {
         mudancas(antes.proprios, depois.proprios) { it.id }.let { (salvar, apagar) -> dao.salvarExercicios(salvar); dao.apagarExercicios(apagar) }
         mudancas(antes.notas, depois.notas) { it.exercicio }.let { (salvar, apagar) -> dao.salvarNotas(salvar); dao.apagarNotas(apagar) }
         mudancas(antes.agua, depois.agua) { it.dia }.let { (salvar, apagar) -> dao.salvarAgua(salvar); dao.apagarAgua(apagar) }
+        mudancas(antes.medidas, depois.medidas) { it.parte to it.dia }.let { (salvar, apagar) -> dao.salvarMedidas(salvar); dao.apagarMedidas(apagar) }
         if (antes.perfil != depois.perfil) depois.perfil?.let(dao::salvar)
         if (antes.andamento != depois.andamento) depois.andamento?.let(dao::salvar) ?: dao.apagarAndamento()
     }
@@ -325,8 +343,9 @@ private const val VERSAO = 7
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
     put("versao", VERSAO)
-    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua)) }
-    put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto); put("salto", it.salto) })
+    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua).put("esforco", it.esforco).put("lembrete", it.lembrete).put("tema", it.tema?.name)) }
+    put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto); put("salto", it.salto); put("barra", it.barra) })
+    put("medidas", array(medidas) { put("parte", it.parte.name); put("dia", it.dia.toString()); put("valor", it.valor) })
     put("agua", array(agua) { put("dia", it.dia.toString()); put("copos", JSONArray(it.copos)); put("meta", it.meta) })
     put("programas", array(programas) {
         put("id", it.id); put("nome", it.nome); put("divisao", it.divisao.name); put("desde", it.desde.toString())
@@ -336,7 +355,7 @@ fun Estado.paraJson(): String = JSONObject().apply {
         put("id", it.id); put("programa", it.programa); put("nome", it.nome); put("ordem", it.ordem); put("dias", it.dias); put("itens", itens(it.itens))
     })
     put("sessoes", array(sessoes) {
-        put("id", it.id); put("dia", it.dia.toString()); put("treino", it.treino); put("nome", it.nome); put("inicio", it.inicio); put("fim", it.fim); put("series", series(it.series))
+        put("id", it.id); put("dia", it.dia.toString()); put("treino", it.treino); put("nome", it.nome); put("inicio", it.inicio); put("fim", it.fim); put("series", series(it.series)); put("nota", it.nota)
     })
     put("proprios", array(proprios) {
         put("id", it.id); put("nome", it.nome); put("musculo", it.musculo.name); put("equipamento", it.equipamento.name); put("salto", it.salto)
@@ -356,7 +375,7 @@ fun estadoDe(json: String): Estado = JSONObject(json).run {
         },
         treinos = lista("treinos").lista { Treino(it.getLong("id"), it.getLong("programa"), it.getString("nome"), it.getInt("ordem"), it.optInt("dias"), it.getJSONArray("itens").itens()) },
         sessoes = lista("sessoes").lista {
-            Sessao(if (it.has("id")) it.getLong("id") else novoId(), it.dia("dia"), if (it.has("treino")) it.getLong("treino") else null, it.getString("nome"), it.optLong("inicio"), it.optLong("fim"), it.getJSONArray("series").series())
+            Sessao(if (it.has("id")) it.getLong("id") else novoId(), it.dia("dia"), if (it.has("treino")) it.getLong("treino") else null, it.getString("nome"), it.optLong("inicio"), it.optLong("fim"), it.getJSONArray("series").series(), it.optString("nota"))
         },
         proprios = lista("proprios").lista {
             Exercicio(it.getString("nome"), Musculo.valueOf(it.getString("musculo")), it.optDouble("salto", 2.5), Equipamento.valueOf(it.optString("equipamento", "CORPO")), it.optString("id", it.getString("nome")))
@@ -365,9 +384,11 @@ fun estadoDe(json: String): Estado = JSONObject(json).run {
             Perfil(
                 if (has("objetivo")) Objetivo.valueOf(getString("objetivo")) else null, if (has("corpo")) Corpo.valueOf(getString("corpo")) else null,
                 numero("peso"), numero("altura")?.toInt(), optInt("descanso", 90), numero("agua")?.toInt(),
+                optBoolean("esforco"), optInt("lembrete"), if (has("tema")) Tema.valueOf(getString("tema")) else null,
             )
         },
-        notas = lista("notas").lista { Nota(it.getString("e"), it.optString("texto"), it.numero("salto")) },
+        notas = lista("notas").lista { Nota(it.getString("e"), it.optString("texto"), it.numero("salto"), it.numero("barra")) },
+        medidas = lista("medidas").lista { Medida(Parte.valueOf(it.getString("parte")), it.dia("dia"), it.getDouble("valor")) },
         agua = lista("agua").lista { a -> a.getJSONArray("copos").let { Agua(a.dia("dia"), List(it.length()) { i -> it.getInt(i) }, a.getInt("meta")) } },
     )
 }

@@ -21,6 +21,7 @@ enum class Equipamento(val nome: String) {
 enum class Tipo(val nome: String, val sigla: Char, val dica: String, val emenda: Boolean = false) {
     NORMAL("Normal", 'N', "Série de trabalho, dentro da faixa de repetições."),
     AQUECIMENTO("Aquecimento", 'A', "Carga leve. Não conta para volume nem recorde."),
+    PIRAMIDE("Pirâmide", 'P', "Cada série tem mais carga e menos repetições que a anterior."),
     FALHA("Até a falha", 'F', "Vá até não conseguir mais uma repetição."),
     DROP("Drop-set", 'D', "Emenda na anterior: tire peso e continue sem descansar.", true),
     PAUSA("Rest-pause", 'R', "Emenda na anterior: respire 15 segundos e continue com a mesma carga.", true),
@@ -29,6 +30,12 @@ enum class Tipo(val nome: String, val sigla: Char, val dica: String, val emenda:
 /** A faixa de repetições com que um exercício novo começa. */
 enum class Objetivo(val nome: String, val min: Int, val max: Int) {
     MASSA("Ganhar massa", 8, 12), GORDURA("Perder gordura", 10, 15), FORCA("Ganhar força", 3, 6), SAUDE("Cuidar da saúde", 10, 15)
+}
+
+enum class Tema(val nome: String) { CLARO("Claro"), ESCURO("Escuro") }
+
+enum class Parte(val nome: String, val unidade: String = "cm") {
+    PESO("Peso", "kg"), CINTURA("Cintura"), PEITO("Peito"), BRACO("Braço"), QUADRIL("Quadril"), COXA("Coxa"), PANTURRILHA("Panturrilha")
 }
 
 enum class Corpo(val nome: String, val dica: String) {
@@ -211,12 +218,49 @@ fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
 /** De quanto em quanto a carga pode subir num exercício. */
 val SALTOS = listOf(0.5, 1.0, 2.0, 2.5, 5.0, 10.0)
 
+/** O peso de uma barra comum, em kg, e os das outras que se vê por aí. */
+const val BARRA = 20.0
+val BARRAS = listOf(5.0, 6.0, 8.0, 10.0, 12.0, 15.0, 18.0, BARRA, 25.0)
+
+/** As anilhas de cada lado para chegar em [total] com a [barra], da maior para a menor, e quanto falta no total quando não dá para fechar. */
+fun anilhas(total: Double, barra: Double): Pair<List<Double>, Double> {
+    var falta = Math.round((total - barra) * 50).coerceAtLeast(0) // de um lado só, em centésimos de kg
+    val lado = mutableListOf<Double>()
+    for (peso in listOf(20.0, 15.0, 10.0, 5.0, 2.5, 1.25)) while (falta >= peso * 100) { lado += peso; falta -= (peso * 100).toLong() }
+    return lado to falta / 50.0
+}
+
+/** As [n] séries de aquecimento para trabalhar com [kg]: uma só vai com a metade; mais que isso, sobem de 40% a 80%. A barra vazia é o mínimo. */
+fun aquecer(n: Int, item: Item, kg: Double, salto: Double = 2.5, barra: Double = 0.0): List<Pair<Double, Int>> = List(n) { i ->
+    val parte = if (n == 1) 0.5 else 0.4 + 0.4 * i / (n - 1)
+    val reps = when { n == 1 -> item.max; parte < 0.5 -> 8; parte < 0.7 -> 5; else -> 3 }
+    (Math.round(kg * parte / salto) * salto).coerceAtLeast(barra).coerceAtMost(kg) to reps
+}
+
+/** Jeitos prontos de montar as séries de um exercício. */
+enum class Modelo(val nome: String, val dica: String, val monta: (Item) -> Item) {
+    PIRAMIDE("Pirâmide", "4 séries. A carga sobe e as repetições caem de 12 para 6.", { it.copy(tipos = List(4) { Tipo.PIRAMIDE }, min = 6, max = 12) }),
+    GVT("10 × 10", "10 séries de 10, sempre com a mesma carga. Use uns 60% da que você costuma usar.", { it.copy(tipos = List(10) { Tipo.NORMAL }, min = 10, max = 10, descanso = 90) }),
+    FST7("FST-7", "7 séries com só 45 segundos de descanso. Bom para o último exercício do músculo.", { it.copy(tipos = List(7) { Tipo.NORMAL }, min = 8, max = 12, descanso = 45) }),
+}
+
 /** Carga e repetições para começar a próxima série, conforme o tipo dela e as já feitas do exercício. */
-fun preparar(item: Item, tipo: Tipo, feitas: List<Serie>, sugestao: Sugestao, salto: Double = 2.5): Pair<Double, Int> {
+fun preparar(item: Item, tipo: Tipo, feitas: List<Serie>, sugestao: Sugestao, salto: Double = 2.5, barra: Double = 0.0): Pair<Double, Int> {
     fun redondo(kg: Double) = Math.round(kg / salto) * salto
     val igual = feitas.lastOrNull { if (tipo.principal) it.tipo.principal else it.tipo == tipo }
     return when (tipo) {
-        Tipo.AQUECIMENTO -> (igual?.kg ?: redondo(sugestao.kg / 2)) to (igual?.reps ?: item.max)
+        Tipo.AQUECIMENTO -> aquecer(item.tipos.count { it == tipo }.coerceAtLeast(1), item, sugestao.kg, salto, barra).getOrNull(feitas.count { it.tipo == tipo }) ?: (igual!!.kg to igual.reps)
+        Tipo.PIRAMIDE -> {
+            val n = item.tipos.count { it == tipo }
+            val i = feitas.count { it.tipo == tipo }
+            val ultima = feitas.lastOrNull { it.tipo == tipo }
+            val degrau = maxOf(salto, redondo(sugestao.kg * 0.1))
+            when {
+                ultima != null && i >= n -> ultima.kg to ultima.reps
+                // A partir do que você fez de verdade; sem carga, só as repetições mudam.
+                else -> (if (ultima == null) (sugestao.kg - degrau * (n - 1)).coerceAtLeast(0.0) else if (ultima.kg > 0) ultima.kg + degrau else 0.0) to item.max - (item.max - item.min) * i / (n - 1).coerceAtLeast(1)
+            }
+        }
         Tipo.DROP -> redondo((feitas.lastOrNull()?.kg ?: sugestao.kg) * 0.8) to item.min
         Tipo.PAUSA -> (feitas.lastOrNull()?.kg ?: sugestao.kg) to (item.min / 2).coerceAtLeast(1)
         else -> (igual?.kg ?: sugestao.kg) to (igual?.reps ?: sugestao.reps)
@@ -228,6 +272,8 @@ data class Sugestao(val kg: Double, val reps: Int, val porque: String)
 fun quantos(n: Int, um: String, varios: String) = "$n " + if (n == 1) um else varios
 
 fun num(v: Double): String = if (v % 1 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')
+
+fun Item.faixa() = if (min == max) "$min" else "$min–$max"
 
 /** Sem carga (peso do corpo), só as repetições. */
 fun Serie.texto() = if (kg > 0) "${num(kg)} kg × $reps" else if (reps == 1) "1 repetição" else "$reps repetições"
@@ -244,8 +290,11 @@ fun sugerir(item: Item, salto: Double, anterior: List<Serie>): Sugestao {
     val menor = naCarga.minOf { it.reps }
     val lista = naCarga.joinToString { it.reps.toString() }
     val resumo = if (kg > 0) "Última vez: ${num(kg)} kg × $lista" else "Última vez: $lista repetições"
+    // Na pirâmide só a última série chega na carga maior. Sobrando 3 ou mais em todas, a carga já está leve.
+    val batido = if (Tipo.PIRAMIDE in item.tipos) menor >= item.min + 2
+        else naCarga.size >= item.principais && (menor >= item.max || menor >= item.min && naCarga.all { (it.sobra ?: 0) >= 3 })
     return when {
-        naCarga.size >= item.principais && menor >= item.max && salto > 0 ->
+        batido && salto > 0 ->
             Sugestao(kg + salto, item.min, "$resumo. Hoje sobe ${num(salto)} kg")
         else -> Sugestao(kg, (menor + 1).coerceIn(item.min, maxOf(item.max, menor)), resumo)
     }

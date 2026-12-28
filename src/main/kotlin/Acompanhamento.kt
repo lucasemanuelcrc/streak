@@ -265,7 +265,8 @@ fun TelaSessao(e: Estado, s: Sessao, criar: (Exercicio) -> Unit, salvar: (Sessao
     var incluindo by rememberSaveable { mutableStateOf(false) }
     var apagando by remember { mutableStateOf(false) }
     var saindo by remember { mutableStateOf(false) }
-    val nova = s.copy(dia = dia, series = series)
+    var nota by rememberSaveable { mutableStateOf(s.nota) }
+    val nova = s.copy(dia = dia, series = series, nota = nota.trim())
 
     if (incluindo) return Buscar(e, series.map { it.exercicio }, criar, { incluindo = false }) { ids ->
         trocar(series + ids.map { id -> melhor(ultimaVez(e.sessoes, id))?.copy(tipo = Tipo.NORMAL) ?: Serie(id, 0.0, e.novoItem(id).min) })
@@ -289,6 +290,7 @@ fun TelaSessao(e: Estado, s: Sessao, criar: (Exercicio) -> Unit, salvar: (Sessao
         }
         if (series.isEmpty()) Texto("Sem nenhuma série. Inclua uma ou apague o treino.", 13, cor = LocalCores.current.fraca)
         Pilula("Incluir exercício", Modifier.fillMaxWidth()) { incluindo = true }
+        Campo(nota, "Anotação do treino", limite = 300) { nota = it }
         Botao("Salvar correções", ativo = nova != s && series.isNotEmpty()) { salvar(nova) }
         Toque("Apagar treino") { apagando = true }
         if (apagando) Confirmar("Apagar este treino do histórico? Não dá para desfazer.", "Apagar", { apagando = false }, apagar)

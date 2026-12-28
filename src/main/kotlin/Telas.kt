@@ -7,11 +7,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,10 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -132,7 +136,7 @@ private fun FioDasSeries(feitas: Int, total: Int) {
 }
 
 @Composable
-fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar: (Exercicio) -> Unit, detalhe: @Composable (String, () -> Unit) -> Unit, terminar: () -> Unit, descartar: () -> Unit) {
+fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salvar: (Estado) -> Unit, criar: (Exercicio) -> Unit, detalhe: @Composable (String, () -> Unit) -> Unit, terminar: () -> Unit, descartar: () -> Unit) {
     val itens = andamento.itens
     var escolhido by rememberSaveable { mutableIntStateOf(-1) }
     var incluindo by rememberSaveable { mutableStateOf(false) }
@@ -182,14 +186,20 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         val sugestao = remember(e.sessoes, item, exercicio) { sugerir(item, exercicio?.salto ?: 2.5, ultimaVez(e.sessoes, item.exercicio)) }
         val tipo = item.tipos.getOrElse(feitasAqui.size) { Tipo.NORMAL }
         val salto = exercicio?.salto?.takeIf { it > 0 } ?: 2.5
-        val inicial = preparar(item, tipo, feitasAqui, sugestao, salto)
-        var kg by rememberSaveable(item.exercicio, feitasAqui.size, tipo) { mutableStateOf(inicial.first) }
-        var reps by rememberSaveable(item.exercicio, feitasAqui.size, tipo) { mutableIntStateOf(inicial.second) }
+        val barra = if (exercicio?.equipamento == Equipamento.BARRA) e.barraDe(item.exercicio) else 0.0
+        val inicial = preparar(item, tipo, feitasAqui, sugestao, salto, barra)
+        var kg by rememberSaveable(item.exercicio, feitasAqui.size, tipo, inicial) { mutableStateOf(inicial.first) }
+        var reps by rememberSaveable(item.exercicio, feitasAqui.size, tipo, inicial) { mutableIntStateOf(inicial.second) }
         var trocandoTipo by remember { mutableStateOf(false) }
         var digitando by remember { mutableStateOf<String?>(null) }
         var menu by remember { mutableStateOf(false) }
         var trocando by remember { mutableStateOf(false) }
         var ensinando by remember { mutableStateOf(false) }
+        var aquecendo by remember { mutableStateOf(false) }
+        var avaliando by remember { mutableStateOf(false) }
+        val ultimaSerie = andamento.series.lastOrNull()?.takeIf { it.tipo != Tipo.AQUECIMENTO }
+        fun avaliar(sobra: Int?) = ultimaSerie?.let { mudar(andamento.copy(series = andamento.series.dropLast(1) + it.copy(sobra = sobra))) }
+        val perguntar = e.perfil?.esforco == true
 
         Rolavel {
             Box {
@@ -213,6 +223,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
                         )
                         Texto(partes.joinToString(" · "), 16, cor = c.fraca)
                         e.notaDe(item.exercicio).let { if (it.isNotEmpty()) Texto(it, 14) }
+                        if (perguntar) Esforco(ultimaSerie, ::avaliar)
                     }
                 }
             }
@@ -231,6 +242,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
                 val inteiro = if (ultimo >= 0) depoisDe(itens, andamento.series, ultimo).second else 0
                 Descanso(andamento.descansoAte, inteiro, aviso, { somar -> mudar(andamento.copy(descansoAte = if (somar == 0) 0 else andamento.descansoAte + somar * 1000)) }) {
                     if (!tudoFeito) Texto(if (tipo == Tipo.NORMAL) sugestao.porque else tipo.dica, cor = c.fraca, centro = true)
+                    else if (perguntar) Esforco(ultimaSerie, ::avaliar)
                 }
             }
             if (tudoFeito) Botao("Terminar treino", fundo = LASER, aoTocar = terminar)
@@ -246,8 +258,10 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
         if (menu) Folha({ menu = false }) { escolher ->
             Linha("Trocar de exercício", "${atual + 1} de ${itens.size}") { escolher { trocando = true } }
             if (!tudoFeito) Linha("Tipo da série", tipo.nome) { escolher { trocandoTipo = true } }
+            if (feitasAqui.isEmpty() && sugestao.kg > 0) Linha("Séries de aquecimento", item.tipos.count { it == Tipo.AQUECIMENTO }.let { if (it == 0) "Nenhuma" else "$it" }) { escolher { aquecendo = true } }
             if (!tudoFeito && item.exercicio in COMO_FAZER) Linha("Como fazer") { escolher { ensinando = true } }
             if (!tudoFeito) Linha("Detalhes e anotação") { escolher { vendo = item.exercicio } }
+            if (ultimaSerie != null) Linha("Esforço da última série", ultimaSerie.sobra?.let { if (it > 3) "4+" else "$it" }.orEmpty()) { escolher { avaliando = true } }
             if (andamento.series.isNotEmpty()) Linha("Desfazer a última série", seta = false) {
                 escolher { escolhido = ultimo; mudar(andamento.copy(series = andamento.series.dropLast(1), descansoAte = 0)) }
             }
@@ -256,6 +270,26 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
             Linha("Descartar treino", seta = false) { escolher { if (andamento.series.isEmpty()) descartar() else saindo = true } }
         }
         if (ensinando && exercicio != null) FolhaComoFazer(exercicio) { ensinando = false }
+        if (aquecendo) Folha({ aquecendo = false }) { escolher ->
+            Texto("Aquecimento", 22, FontWeight.SemiBold)
+            Texto("Para trabalhar com ${num(sugestao.kg)} kg.", cor = LocalCores.current.fraca, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            val agora = item.tipos.count { it == Tipo.AQUECIMENTO }
+            (0..3).forEach { n ->
+                val cargas = aquecer(n, item, sugestao.kg, salto, barra).joinToString("  ·  ") { (kg, reps) -> "${num(kg)} kg × $reps" }
+                Linha(if (n == 0) "Sem aquecimento" else quantos(n, "série", "séries"), detalhe = cargas, seta = false, marcada = n == agora) {
+                    escolher {
+                        escolhido = atual
+                        mudar(andamento.copy(itens = itens.mapIndexed { i, x -> if (i == atual) x.copy(tipos = arrumar(List(n) { Tipo.AQUECIMENTO } + x.tipos.filter { it != Tipo.AQUECIMENTO })) else x }))
+                    }
+                }
+            }
+        }
+        if (avaliando && ultimaSerie != null) Folha({ avaliando = false }) { escolher ->
+            Texto("Quantas repetições ainda dava?", 22, FontWeight.SemiBold)
+            Texto("${e.nomeDe(ultimaSerie.exercicio)}, ${ultimaSerie.copy(sobra = null).texto()}", cor = LocalCores.current.fraca, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+            Esforco(ultimaSerie, { n -> escolher { avaliar(n) } }, sempre = true)
+            Linha("Perguntar depois de cada série", if (perguntar) "Sim" else "Não", seta = false) { salvar(e.copy(perfil = (e.perfil ?: Perfil()).copy(esforco = !perguntar))) }
+        }
         if (trocando) Folha({ trocando = false }) { escolher ->
             itens.forEachIndexed { i, x ->
                 Linha(e.nomeDe(x.exercicio), if (falta(x)) "${feitas[x.exercicio] ?: 0} de ${x.tipos.size}" else "feito", seta = false, antes = { Mini(e.exercicio(x.exercicio)) }) { escolher { escolhido = i } }
@@ -282,7 +316,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
             }
             AlertDialog(
                 onDismissRequest = { digitando = null },
-                text = {
+                text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                     val foco = remember { FocusRequester() }
                     OutlinedTextField(
                         texto, { texto = it }, Modifier.focusRequester(foco),
@@ -290,7 +324,8 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { pronto() }, singleLine = true,
                     )
                     LaunchedEffect(Unit) { foco.requestFocus() }
-                },
+                    if (campo == "kg" && barra > 0) Anilhas(texto.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..1000.0 } ?: kg, barra) { salvar(e.comBarra(item.exercicio, it)) }
+                } },
                 confirmButton = { TextButton(::pronto) { Texto("OK", cor = LocalCores.current.verde) } },
             )
         }
@@ -298,6 +333,44 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, criar
 }
 
 const val DESCANSO_MAX = 600
+
+/** Quantas repetições ainda dava na última série. Some depois da resposta, mas o lugar fica, para nada pular. */
+@Composable
+private fun Esforco(ultima: Serie?, avaliar: (Int) -> Unit, sempre: Boolean = false) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    val c = LocalCores.current
+    if (ultima == null || ultima.sobra != null && !sempre) return@Row
+    if (!sempre) Texto("Sobraram", 14, cor = c.fraca, modifier = Modifier.weight(1f))
+    (0..4).forEach { n ->
+        val nome = if (n == 4) "4+" else "$n"
+        val marcada = ultima.sobra == n
+        Box(
+            (if (sempre) Modifier.weight(1f) else Modifier.width(44.dp)).height(48.dp).border(1.5.dp, if (marcada) LASER else c.borda, CircleShape).clip(CircleShape)
+                .clickable(role = Role.Button) { avaliar(n) }.semantics { contentDescription = if (n == 4) "Sobraram 4 ou mais" else "Sobraram $n" },
+            Alignment.Center,
+        ) { Texto(nome, 16) }
+    }
+}
+
+/** O que pôr de cada lado da barra para chegar em [total]. */
+@Composable
+private fun Anilhas(total: Double, barra: Double, mudar: (Double) -> Unit) = Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) {
+    val c = LocalCores.current
+    val (lado, falta) = anilhas(total, barra)
+    Row(Modifier.fillMaxWidth().height(76.dp).drawBehind { drawLine(c.fraca, Offset(0f, center.y), Offset(size.width, center.y), 6.dp.toPx(), StrokeCap.Round) }.padding(start = 20.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+        // shortcut: acima de 8 anilhas de um lado o desenho corta; o texto diz todas.
+        lado.take(8).forEach { Box(Modifier.width(if (it >= 5) 15.dp else 9.dp).height((28 + 2.4 * it).dp).background(c.tinta, RoundedCornerShape(4.dp))) }
+    }
+    Texto(
+        when {
+            total < barra -> "A barra sozinha já pesa ${num(barra)} kg."
+            lado.isEmpty() -> "Só a barra."
+            else -> "Cada lado: " + lado.joinToString(" + ", transform = ::num)
+        } + if (total > barra && falta > 0) ". Faltam ${num(falta)} kg, que as anilhas comuns não fecham." else "",
+        16, FontWeight.SemiBold,
+    )
+    fun trocar(passo: Int) = BARRAS.getOrNull(BARRAS.indexOf(barra) + passo)?.let(mudar) ?: Unit
+    Passo("Barra", "${num(barra)} kg", { trocar(-1) }) { trocar(1) }
+}
 
 /**
  * O relógio fica só aqui, para a contagem não refazer a tela inteira do treino. Sem descanso correndo, mostra o [resto].
@@ -335,15 +408,17 @@ private fun Descanso(ate: Long, inteiro: Int, aviso: Pair<String, () -> Unit>?, 
 }
 
 fun quilos(v: Double): String = "%,.0f kg".format(BR, v)
-fun Serie.completa() = texto() + if (tipo == Tipo.NORMAL) "" else " · ${tipo.nome.lowercase()}"
+fun Serie.completa() = texto() + (if (tipo == Tipo.NORMAL) "" else " · ${tipo.nome.lowercase()}") +
+    when (sobra) { null -> ""; 0 -> " · no limite"; 1 -> " · sobrou 1"; in 2..3 -> " · sobraram $sobra"; else -> " · sobraram 4+" }
 fun tempo(s: Int) = "%d:%02d".format(s / 60, s % 60)
 
 @Composable
-fun Resumo(e: Estado, s: Sessao, salvarNoTreino: (() -> Unit)?, fechar: () -> Unit) = PaginaCheia {
+fun Resumo(e: Estado, s: Sessao, anotar: (String) -> Unit, salvarNoTreino: (() -> Unit)?, fechar: () -> Unit) = PaginaCheia {
     BackHandler(onBack = fechar)
     val c = LocalCores.current
     val minutos = (s.fim - s.inicio) / 60_000
-    val recordes = remember(s) { recordes(s.series, e.sessoes - s) }
+    val recordes = remember(s.series) { recordes(s.series, e.sessoes - s) }
+    var nota by rememberSaveable { mutableStateOf(s.nota) }
     @Composable
     fun numero(rotulo: String, valor: String) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Texto(rotulo, 16, cor = c.fraca)
@@ -371,6 +446,7 @@ fun Resumo(e: Estado, s: Sessao, salvarNoTreino: (() -> Unit)?, fechar: () -> Un
         }
     }
     Column(Modifier.padding(top = 24.dp), Arrangement.spacedBy(16.dp)) {
+        Campo(nota, "Como foi? (opcional)", limite = 300) { nota = it; anotar(it.trim()) }
         if (salvarNoTreino != null) Cartao {
             Texto("Você mudou este treino. Quer deixar assim para as próximas vezes?")
             Pilula("Salvar no treino", aoTocar = salvarNoTreino)
