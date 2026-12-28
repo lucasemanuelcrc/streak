@@ -18,6 +18,14 @@ class SuplementosTest {
         assertEquals(LocalDateTime.of(2026, 12, 28, 9, 0), proximaHora(segunda.atTime(8, 59), 9))
     }
 
+    @Test fun achaOMaiorRecordeDeSemanas() {
+        fun semana(n: Long) = segunda.minusWeeks(n)
+        val dias = setOf(semana(10), semana(9), semana(8), semana(5), semana(4))
+        assertEquals(3, recordeDeSemanas(dias, 1))
+        assertEquals(0, recordeDeSemanas(dias, 2))
+        assertEquals(0, recordeDeSemanas(emptySet(), 1))
+    }
+
     @Test fun marcaDesfazEVaiNaCopia() {
         val e = Estado(perfil = Perfil(creatinaHora = 9, usaWhey = true)).tomar(Suplemento.CREATINA, segunda).tomar(Suplemento.CREATINA, segunda)
         assertEquals(1, e.doses.size)

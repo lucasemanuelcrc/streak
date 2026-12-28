@@ -111,12 +111,12 @@ private fun Barras(semanas: List<Pair<LocalDate, Double>>) {
 
 /** Uma pergunta só: estou subindo? */
 @Composable
-fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos: () -> Unit, corpo: () -> Unit) = PaginaCheia {
+fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos: () -> Unit, constancia: () -> Unit, corpo: () -> Unit) = PaginaCheia {
     val c = LocalCores.current
     var escolhido by rememberSaveable { mutableStateOf("") }
     var trocando by remember { mutableStateOf(false) }
     if (e.sessoes.isEmpty()) {
-        Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { Titulo("Evolução"); Texto("Termine um treino para ver a sua linha.", 16, cor = c.fraca); Linha("Seu corpo", aoTocar = corpo) }
+        Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { Titulo("Evolução"); Texto("Termine um treino para ver a sua linha.", 16, cor = c.fraca); Linha("Seu corpo", aoTocar = corpo); LinhaDeConstancia(e, constancia) }
         return@PaginaCheia
     }
     // Do feito há menos tempo para o mais antigo. Começa no que você mais fez, que é o que tem mais linha para mostrar.
@@ -138,6 +138,7 @@ fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos
             Linha("Histórico", aoTocar = historico)
             Linha("Músculos da semana", aoTocar = musculos)
             Linha("Seu corpo", e.medidas.lastOrNull { it.parte == Parte.PESO }?.let { "${num(it.valor)} kg" }.orEmpty(), aoTocar = corpo)
+            LinhaDeConstancia(e, constancia)
         }
     }
     if (trocando) Folha({ trocando = false }) { escolher ->
@@ -216,6 +217,22 @@ fun Historico(e: Estado, mes: LocalDate, mudarMes: (LocalDate) -> Unit, abrir: (
     val seguidas = remember(e.sessoes, hoje) { sequencia(e.sessoes.map { it.dia }, hoje) }
     if (seguidas > 0) Texto(if (seguidas == 1) "1 semana seguida" else "$seguidas semanas seguidas", 16, cor = c.fraca)
     Linha("Comparar períodos", aoTocar = comparar)
+    Calendario(mes, hoje, mudarMes, dias, escolhido) { dia ->
+        if (dia !in dias) Modifier
+        else Modifier.selectable(dia == escolhido) { tocado = if (dia == escolhido) null else dia }.semantics { contentDescription = "${data(dia)}, treinou" }
+    }
+    if (doMes.isEmpty()) Texto("Nenhum treino neste mês.", cor = c.fraca)
+    Column {
+        doMes.filter { escolhido == null || it.dia == escolhido }.forEach { s ->
+            Linha(s.nome, "${diaDaSemana(s.dia).take(3)}, ${s.dia.dayOfMonth}") { abrir(s) }
+        }
+    }
+}
+
+/** O mês com os dias [marcados] em verde. [toque] diz o que cada dia faz quando tocado. */
+@Composable
+fun Calendario(mes: LocalDate, hoje: LocalDate, mudarMes: (LocalDate) -> Unit, marcados: Set<LocalDate>, escolhido: LocalDate? = null, toque: (LocalDate) -> Modifier) {
+    val c = LocalCores.current
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Pilula("‹", Modifier.semantics { contentDescription = "Mês anterior" }) { mudarMes(mes.minusMonths(1)) }
         Texto(mes.format(MES), 16, FontWeight.SemiBold)
@@ -227,28 +244,16 @@ fun Historico(e: Estado, mes: LocalDate, mudarMes: (LocalDate) -> Unit, abrir: (
         semanasDoMes(mes).forEach { semana ->
             Row(Modifier.fillMaxWidth()) {
                 semana.forEach { dia ->
-                    val treinou = dia in dias
-                    Box(
-                        Modifier.weight(1f).height(48.dp).clip(CircleShape).then(
-                            if (dia == null || !treinou) Modifier
-                            else Modifier.selectable(dia == escolhido) { tocado = if (dia == escolhido) null else dia }.semantics { contentDescription = "${data(dia)}, treinou" },
-                        ),
-                        Alignment.Center,
-                    ) {
+                    val marcado = dia in marcados
+                    Box(Modifier.weight(1f).height(48.dp).clip(CircleShape).then(if (dia == null) Modifier else toque(dia)), Alignment.Center) {
                         if (dia != null) Box(
-                            Modifier.size(36.dp).background(if (treinou) LASER else Color.Transparent, CircleShape)
+                            Modifier.size(36.dp).background(if (marcado) LASER else Color.Transparent, CircleShape)
                                 .border(if (dia == escolhido) 3.dp else 1.dp, if (dia == escolhido) c.tinta else if (dia == hoje) LASER else Color.Transparent, CircleShape),
                             Alignment.Center,
-                        ) { Texto("${dia.dayOfMonth}", 13, if (treinou) FontWeight.SemiBold else FontWeight.Normal, if (treinou) CLARO.tinta else c.fraca) }
+                        ) { Texto("${dia.dayOfMonth}", 13, if (marcado) FontWeight.SemiBold else FontWeight.Normal, if (marcado) CLARO.tinta else c.fraca) }
                     }
                 }
             }
-        }
-    }
-    if (doMes.isEmpty()) Texto("Nenhum treino neste mês.", cor = c.fraca)
-    Column {
-        doMes.filter { escolhido == null || it.dia == escolhido }.forEach { s ->
-            Linha(s.nome, "${diaDaSemana(s.dia).take(3)}, ${s.dia.dayOfMonth}") { abrir(s) }
         }
     }
 }

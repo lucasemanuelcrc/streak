@@ -1,5 +1,9 @@
 package app.streak
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.ColorFilter
@@ -49,15 +53,7 @@ fun TelaSuplementos(e: Estado, aba: Int, trocar: (Int) -> Unit, mudar: (Estado) 
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).background(c.borda, CircleShape).padding(4.dp)) {
-        ABAS_DE_SUPLEMENTO.forEachIndexed { i, nome ->
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).background(if (i == aba) c.cartao else Color.Transparent)
-                    .selectable(i == aba, role = Role.Tab) { ajustando = false; trocar(i) },
-                Alignment.Center,
-            ) { Texto(nome, 14, if (i == aba) FontWeight.SemiBold else FontWeight.Normal, if (i == aba) c.tinta else c.fraca) }
-        }
-    }
+    Abas(ABAS_DE_SUPLEMENTO, aba) { ajustando = false; trocar(it) }
     if (qual == null) AbaAgua(e, hoje, mudar, altura, ajustando) { ajustando = false }
     else AbaDose(e, qual, hoje, mudar, altura, ajustando) { ajustando = false }
 }
@@ -144,4 +140,64 @@ private fun ColumnScope.AbaDose(e: Estado, qual: Suplemento, hoje: LocalDate, mu
         )
         if (whey) Linha("Não uso whey", seta = false) { escolher { salvar(p.copy(usaWhey = false, wheyHora = null)) } }
     }
+}
+
+@Composable
+private fun Abas(nomes: List<String>, aba: Int, trocar: (Int) -> Unit) {
+    val c = LocalCores.current
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).background(c.borda, CircleShape).padding(4.dp)) {
+        nomes.forEachIndexed { i, nome ->
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).background(if (i == aba) c.cartao else Color.Transparent)
+                    .selectable(i == aba, role = Role.Tab) { trocar(i) },
+                Alignment.Center,
+            ) { Texto(nome, 14, if (i == aba) FontWeight.SemiBold else FontWeight.Normal, if (i == aba) c.tinta else c.fraca) }
+        }
+    }
+}
+
+/** A linha da Evolução, com as semanas seguidas de creatina. */
+@Composable
+fun LinhaDeConstancia(e: Estado, abrir: () -> Unit) {
+    val n = semanasSeguidas(e.diasDe(Suplemento.CREATINA), (e.perfil ?: Perfil()).creatinaDias, LocalDate.now())
+    Linha("Constância", when (n) { 0 -> ""; 1 -> "1 semana"; else -> "$n semanas" }, aoTocar = abrir)
+}
+
+/** O mês de creatina ou whey: o que foi tomado, as semanas seguidas e o recorde. Tocar num dia corrige. */
+@Composable
+fun Constancia(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = Pagina {
+    val c = LocalCores.current
+    val hoje = LocalDate.now()
+    val p = e.perfil ?: Perfil()
+    var aba by rememberSaveable { mutableIntStateOf(0) }
+    var mes by rememberSaveable { mutableStateOf(hoje.withDayOfMonth(1)) }
+    // Quem não usa whey só vê a creatina, sem abas.
+    val qual = if (p.usaWhey) Suplemento.entries[aba] else Suplemento.CREATINA
+    val dias = e.diasDe(qual)
+    // shortcut: a meta de hoje vale para as semanas antigas; guardar a meta de cada semana se quem muda a meta reclamar.
+    val meta = if (qual == Suplemento.WHEY) p.wheyDias else p.creatinaDias
+
+    Cabecalho("Constância", voltar)
+    if (p.usaWhey) Abas(Suplemento.entries.map { it.nome }, aba) { aba = it }
+    Calendario(mes, hoje, { mes = it }, dias) { dia ->
+        val tomou = dia in dias
+        if (dia > hoje) Modifier
+        else Modifier.toggleable(tomou, role = Role.Checkbox) { mudar(if (it) e.tomar(qual, dia) else e.desfazer(qual, dia)) }
+            .semantics { contentDescription = "${data(dia)}, ${qual.nome.lowercase()}" }
+    }
+    val noMes = dias.count { it.year == mes.year && it.month == mes.month }
+    val de = if (mes == hoje.withDayOfMonth(1)) hoje.dayOfMonth else mes.lengthOfMonth()
+    Row(Modifier.fillMaxWidth()) {
+        listOf(
+            "$noMes de $de" to "dias neste mês",
+            "${semanasSeguidas(dias, meta, hoje)}" to "semanas seguidas",
+            "${recordeDeSemanas(dias, meta)}" to "seu recorde",
+        ).forEach { (numero, legenda) ->
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                Texto(numero, 24, FontWeight.SemiBold)
+                Texto(legenda, 12, cor = c.fraca, centro = true)
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth(), Alignment.Center) { Texto("Toque num dia para corrigir", 13, cor = c.fraca) }
 }

@@ -229,6 +229,19 @@ fun semanasSeguidas(dias: Set<LocalDate>, meta: Int, hoje: LocalDate): Int {
     return generateSequence(esta.minusWeeks(1)) { it.minusWeeks(1) }.takeWhile(::cumprida).count() + if (cumprida(esta)) 1 else 0
 }
 
+/** A maior sequência de semanas com pelo menos [meta] dias. */
+fun recordeDeSemanas(dias: Set<LocalDate>, meta: Int): Int {
+    var recorde = 0
+    var seguidas = 0
+    var anterior: LocalDate? = null
+    dias.groupingBy { segunda(it) }.eachCount().filterValues { it >= meta }.keys.sorted().forEach { s ->
+        seguidas = if (anterior?.plusWeeks(1) == s) seguidas + 1 else 1
+        anterior = s
+        recorde = maxOf(recorde, seguidas)
+    }
+    return recorde
+}
+
 /** O próximo [hora]:00 depois de [agora]. */
 fun proximaHora(agora: LocalDateTime, hora: Int): LocalDateTime = agora.toLocalDate().atTime(hora, 0).let { if (it > agora) it else it.plusDays(1) }
 

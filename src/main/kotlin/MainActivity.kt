@@ -43,7 +43,7 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
@@ -309,11 +309,12 @@ class MainActivity : ComponentActivity() {
                                         tela.onde == Onde.CORPO -> TelaCorpo(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
                                         tela.onde == Onde.PERIODOS -> Periodos(tela.estado) { pagina = Onde.HISTORICO }
+                                        tela.onde == Onde.CONSTANCIA -> Constancia(tela.estado, ::mudar) { pagina = null }
                                         // Estas guardam a rolagem e as escolhas para quando você volta de um detalhe.
                                         else -> guardado.SaveableStateProvider(tela.onde.name) {
                                             when (tela.onde) {
                                                 Onde.HISTORICO -> Historico(tela.estado, mes, { mes = it }, { sessaoAberta = it.id }, { pagina = Onde.PERIODOS }) { pagina = null }
-                                                Onde.EVOLUCAO -> Evolucao(tela.estado, { exercicioAberto = it }, { pagina = Onde.HISTORICO }, { pagina = Onde.MUSCULOS }) { pagina = Onde.CORPO }
+                                                Onde.EVOLUCAO -> Evolucao(tela.estado, { exercicioAberto = it }, { pagina = Onde.HISTORICO }, { pagina = Onde.MUSCULOS }, { pagina = Onde.CONSTANCIA }) { pagina = Onde.CORPO }
                                                 Onde.TREINOS -> Treinos(tela.estado, { treinoAberto = it.id }, { pagina = Onde.NOVO_PROGRAMA }, { pagina = Onde.PROGRAMA }, ::mudar)
                                                 else -> Hoje(
                                                     tela.estado, ::comecar,
