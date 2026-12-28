@@ -69,7 +69,7 @@ fun Hoje(
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Nome(Modifier.height(16.dp))
                     Row(Modifier.offset(x = 12.dp)) {
-                        Icone(R.drawable.gota, "Água", aoTocar = agua)
+                        Icone(R.drawable.coqueteleira, "Suplementos", aoTocar = agua)
                         Icone(R.drawable.ajustes, "Configurações", aoTocar = ajustes)
                     }
                 }

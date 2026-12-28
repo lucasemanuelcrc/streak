@@ -14,19 +14,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleStartEffect
 import java.time.LocalDate
 
 fun litros(ml: Int) = "${num(ml / 1000.0)} L"
 
-/** O peso do prumo enche conforme você bebe. */
+/** A aba da água: o peso do prumo enche conforme você bebe. [ajustando] abre a folha da engrenagem. */
 @Composable
-fun TelaAgua(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaCheia { altura ->
+fun ColumnScope.AbaAgua(e: Estado, hoje: LocalDate, mudar: (Estado) -> Unit, altura: Dp, ajustando: Boolean, fechar: () -> Unit) {
     val c = LocalCores.current
-    var hoje by remember { mutableStateOf(LocalDate.now()) }
-    LifecycleStartEffect(Unit) { hoje = LocalDate.now(); onStopOrDispose {} }
-    var ajustando by remember { mutableStateOf(false) }
     val meta = e.metaDeAgua(hoje)
     // O mínimo: você só pode aumentar a partir da estimativa.
     val estimativa = e.metaDeAgua(hoje, e.perfil?.copy(agua = null))
@@ -37,19 +34,9 @@ fun TelaAgua(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaChe
     fun beber(ml: Int) {
         toque.performHapticFeedback(HapticFeedbackType.Confirm)
         // O dia de agora, e não o da tela, que pode ter passado da meia-noite aberta.
-        hoje = LocalDate.now()
-        mudar(e.beber(ml, hoje))
+        mudar(e.beber(ml, LocalDate.now()))
     }
 
-    Box(Modifier.padding(top = 20.dp).heightIn(min = 52.dp), Alignment.Center) {
-        Cabecalho("Água", voltar) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (bebido > 0) Toque("Desfazer", Modifier.width(96.dp)) { mudar(e.semOUltimoCopo(hoje)) }
-                // Recuado para o desenho, e não a área de toque, ficar na margem.
-                Icone(R.drawable.ajustes, "Ajustes da água", Modifier.offset(x = 12.dp)) { ajustando = true }
-            }
-        }
-    }
     Rolavel {
         Spacer(Modifier)
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -72,7 +59,7 @@ fun TelaAgua(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaChe
     Botao("Beber um copo de $copo ml") { beber(copo) }
     Toque("Garrafa de $garrafa ml") { beber(garrafa) }
 
-    if (ajustando) Folha({ ajustando = false }) { escolher ->
+    if (ajustando) Folha(fechar) { escolher ->
         val propria = meta > estimativa
         fun salvar(p: Perfil) = mudar(e.copy(perfil = p))
         Texto("Meta do dia", 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 16.dp))

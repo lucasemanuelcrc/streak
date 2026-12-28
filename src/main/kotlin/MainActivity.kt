@@ -88,14 +88,22 @@ private fun Barra(aba: Int, trocar: (Int) -> Unit) = BoxWithConstraints(Modifier
 
 class MainActivity : ComponentActivity() {
     private var estado by mutableStateOf(Estado())
-    private var querAgua by mutableStateOf(false)
+    /** A aba dos Suplementos que uma notificação pediu, e se o botão dela já disse que tomou. */
+    private var quer by mutableStateOf<Pair<Int, Boolean>?>(null)
+
+    private fun pedido(i: Intent): Pair<Int, Boolean>? = when {
+        i.getBooleanExtra(AGUA, false) -> 0 to false
+        i.hasExtra(ABA) -> i.getIntExtra(ABA, 0) to i.getBooleanExtra(TOMEI, false)
+        else -> null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val cofre = Cofre(this)
         estado = cofre.ler()
-        if (savedInstanceState == null) querAgua = intent.getBooleanExtra(AGUA, false)
+        if (savedInstanceState == null) quer = pedido(intent)
         estado.perfil?.lembrete?.let { if (it > 0) Aviso.lembrar(this, it) }
+        Aviso.lembrarSuplementos(this, estado.perfil)
         Atalho.desenhar(this, estado)
         Nuvem.ligar(this)
         fun mudar(novo: Estado) {
@@ -104,6 +112,8 @@ class MainActivity : ComponentActivity() {
             if (ate != (estado.andamento?.descansoAte ?: 0)) Aviso.agendar(this, ate)
             val lembrete = novo.perfil?.lembrete ?: 0
             if (lembrete != (estado.perfil?.lembrete ?: 0)) Aviso.lembrar(this, lembrete)
+            fun horas(p: Perfil?) = Triple(p?.creatinaHora, p?.wheyHora, p?.usaWhey)
+            if (horas(novo.perfil) != horas(estado.perfil)) Aviso.lembrarSuplementos(this, novo.perfil)
             val doDia = novo.programas !== estado.programas || novo.treinos !== estado.treinos || novo.sessoes !== estado.sessoes
             estado = novo
             if (doDia) Atalho.desenhar(this, novo)
@@ -111,6 +121,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var aba by rememberSaveable { mutableIntStateOf(0) }
+            var abaSuplemento by rememberSaveable { mutableIntStateOf(0) }
             // A página aberta por cima da aba, entre as que não dependem de um item.
             var pagina by rememberSaveable { mutableStateOf<Onde?>(null) }
             var treinoAberto by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -189,7 +200,13 @@ class MainActivity : ComponentActivity() {
                 else -> pagina ?: Onde.entries[Onde.HOJE.ordinal + aba.coerceAtMost(ABAS.lastIndex)]
             }
             // Com um treino ou um editor aberto, o lembrete não tira você de lá.
-            LaunchedEffect(querAgua) { if (querAgua && aberta in NAS_ABAS) pagina = Onde.AGUA; querAgua = false }
+            LaunchedEffect(quer) {
+                val (qual, tomei) = quer ?: return@LaunchedEffect
+                // O "Tomei" da notificação vale mesmo com um treino aberto.
+                if (tomei) Suplemento.entries.getOrNull(qual - 1)?.let { mudar(estado.tomar(it, LocalDate.now())); Aviso.notificacoes(this@MainActivity).cancel(3 + qual) }
+                if (aberta in NAS_ABAS || aberta == Onde.AGUA) { abaSuplemento = qual; pagina = Onde.AGUA }
+                quer = null
+            }
             val agora = Tela(aberta, estado, andamento, feito, treino, sessao, exercicioAberto, itensFeitos, naConta)
             val guardado = rememberSaveableStateHolder()
             // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
@@ -288,7 +305,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         }) { pagina = null }
-                                        tela.onde == Onde.AGUA -> TelaAgua(tela.estado, ::mudar) { pagina = null }
+                                        tela.onde == Onde.AGUA -> TelaSuplementos(tela.estado, abaSuplemento, { abaSuplemento = it }, ::mudar) { pagina = null }
                                         tela.onde == Onde.CORPO -> TelaCorpo(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
                                         tela.onde == Onde.PERIODOS -> Periodos(tela.estado) { pagina = Onde.HISTORICO }
@@ -338,7 +355,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        querAgua = intent.getBooleanExtra(AGUA, false)
+        quer = pedido(intent)
     }
 
     override fun onRestart() {

@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><style>
+@font-face{font-family:Sora;src:url(../../src/main/res/font/sora.ttf);font-weight:100 800}
+*{box-sizing:border-box;margin:0}body{font-family:Sora;background:#E9EDEA;color:#0B1410;padding:44px 50px 50px;width:max-content}
+h1{font-size:30px;font-weight:600;letter-spacing:-1px}h1+p{color:#56635C;font-size:16px;margin:6px 0 26px}
+.f{display:flex;gap:40px}.t{width:390px;height:844px;border-radius:46px;background:#FBFCFB;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 50px #0b141022;padding:54px 26px 30px}
+.leg{font-size:15px;font-weight:600;margin:16px 0 0 8px;width:390px}
+.v{font-size:22px;height:40px;color:#0B1410}.h{font-size:34px;line-height:1.1;font-weight:600;letter-spacing:-1.4px;margin:12px 0}.m{font-size:15px;color:#56635C;line-height:1.45}
+.o{border:1.5px solid #0b141018;border-radius:22px;padding:18px 22px;margin-top:12px;background:#fff}.o b{display:block;font-size:18px;font-weight:600;margin-bottom:4px}.o.s{border:2px solid #10C97F}
+.b{height:62px;border-radius:31px;background:#0B1410;color:#fff;font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
+.g{flex:1}.l{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid #0b141012;font-size:16px;gap:12px}.l span:last-child{color:#56635C;font-size:14px;white-space:nowrap}
+.ol{font-size:14px;color:#047A4E;margin-top:18px}.k{text-align:center;font-size:15px;color:#56635C;padding:18px 0 0}
+table{border-collapse:collapse;background:#fff;border-radius:20px;width:1250px;font-size:15px;line-height:1.55}td,th{text-align:left;vertical-align:top;padding:14px 18px;border-bottom:1px solid #0b141012}th{font-weight:600;color:#047A4E}td:first-child{font-weight:600;width:190px}td i{font-style:normal;font-weight:600;display:inline-block;min-width:22px}
+</style><body><style>
+.q4{display:grid;grid-template-columns:repeat(2,400px);gap:24px}
+.cx{background:#fff;border-radius:30px;padding:26px 26px 24px}.cx h3{font-size:19px;font-weight:600}.cx p{font-size:14px;color:#56635C;margin:4px 0 18px;min-height:40px;line-height:1.4}
+.gr{display:flex;justify-content:center;height:130px;align-items:center}
+.barra{display:flex;align-items:center;gap:20px;border:1.5px solid #0b141014;border-radius:20px;padding:16px 20px;background:#FBFCFB}.barra b{flex:1;font-size:24px;letter-spacing:-1.5px}
+</style><script>(() => {
+  const svg = (d, s) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#0B1410" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
+  const gear = '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.500"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.800 1.800M17.200 17.200L19 19M19 5l-1.800 1.800M6.800 17.200L5 19"/>'
+  const op = [
+    ['1. Coqueteleira (recomendo)', 'Serve para água, creatina e whey.', '<path d="M7 8h10l-1.200 12.500a1.500 1.500 0 01-1.500 1.500H9.700a1.500 1.500 0 01-1.500-1.500z"/><path d="M6 5.500h12V8H6zM9 5.500V3.500a1 1 0 011-1h3v3M8 12.500h8"/>'],
+    ['2. Pote com medida', 'Lembra suplemento, mas pouco a água.', '<path d="M7 3h10v3H7zM6 8a2 2 0 012-2h8a2 2 0 012 2v11a2 2 0 01-2 2H8a2 2 0 01-2-2z"/><path d="M6 11h12M6 16h12"/>'],
+    ['3. Copo com mais', 'Fala em "tomar e marcar".', '<path d="M5 6h10l-1.200 14a1.500 1.500 0 01-1.500 1.400H7.700A1.500 1.500 0 016.200 20z"/><path d="M5.600 12h8.800M19 3v6M16 6h6"/>'],
+    ['4. Gota e medida juntas', 'Mostra as duas coisas, fica mais cheio.', '<path d="M7 3c3 4 4.500 6.300 4.500 9a4.500 4.500 0 01-9 0C2.500 9.300 4 7 7 3z"/><path d="M12.500 15H20v2a3.700 3.700 0 01-7.500 0zM20 15h2.500"/>'],
+  ]
+  document.body.innerHTML += `<h1>Um ícone só</h1><p>Ele abre Suplementos, com as abas Água, Creatina e Whey.</p><div class="q4">${op.map(([t, s, d]) => `<div class="cx"><h3>${t}</h3><p>${s}</p><div class="gr">${svg(d, 108)}</div><div class="barra"><b>streak</b>${svg(d, 28)}${svg(gear, 28)}</div></div>`).join('')}</div>`
+})()</script>

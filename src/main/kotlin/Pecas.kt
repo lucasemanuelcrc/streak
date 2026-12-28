@@ -1,5 +1,7 @@
 package app.streak
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -78,12 +80,19 @@ fun Icone(desenho: Int, nome: String, modifier: Modifier = Modifier, giro: Float
 
 /** O alto de uma página interna: voltar, título e, se houver, uma ação à direita. */
 @Composable
-fun Cabecalho(titulo: String, voltar: () -> Unit, acao: @Composable () -> Unit = {}) {
+fun Cabecalho(titulo: String, voltar: () -> Unit, encolher: Boolean = false, acao: @Composable () -> Unit = {}) {
+    // Com [encolher], a letra diminui até o título caber numa linha só, numa tela estreita.
+    var tamanho by remember(titulo) { mutableIntStateOf(28) }
     BackHandler(onBack = voltar)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // Recuado para a seta, e não a área de toque, ficar na margem.
         Icone(R.drawable.seta, "Voltar", Modifier.offset(x = (-19).dp), 180f, aoTocar = voltar)
-        Texto(titulo, 28, FontWeight.SemiBold, modifier = Modifier.weight(1f).offset(x = (-20).dp))
+        if (!encolher) Texto(titulo, 28, FontWeight.SemiBold, modifier = Modifier.weight(1f).offset(x = (-20).dp))
+        else Text(
+            titulo, Modifier.weight(1f).offset(x = (-20).dp), color = LocalCores.current.tinta, fontSize = tamanho.sp, fontWeight = FontWeight.SemiBold, fontFamily = SORA,
+            letterSpacing = (-tamanho * 0.04f).sp, maxLines = 1, softWrap = false,
+            onTextLayout = { if (it.didOverflowWidth && tamanho > 18) tamanho-- },
+        )
         acao()
     }
 }

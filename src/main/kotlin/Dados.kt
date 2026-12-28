@@ -117,6 +117,14 @@ data class Perfil(
     val tema: Tema? = null,
     @ColumnInfo(defaultValue = "250") val copo: Int = COPO,
     @ColumnInfo(defaultValue = "500") val garrafa: Int = GARRAFA,
+    // Creatina e whey: gramas por dose, hora do lembrete (nula é sem lembrete) e quantos dias por semana são a meta.
+    @ColumnInfo(defaultValue = "5") val creatina: Int = 5,
+    val creatinaHora: Int? = null,
+    @ColumnInfo(defaultValue = "7") val creatinaDias: Int = 7,
+    @ColumnInfo(defaultValue = "0") val usaWhey: Boolean = false,
+    @ColumnInfo(defaultValue = "30") val whey: Int = 30,
+    val wheyHora: Int? = null,
+    @ColumnInfo(defaultValue = "4") val wheyDias: Int = 4,
     @PrimaryKey val id: Int = 1,
 )
 
@@ -129,6 +137,12 @@ data class Nota(@PrimaryKey val exercicio: String, val texto: String, val salto:
 data class Agua(@PrimaryKey val dia: LocalDate, val copos: List<Int>, val meta: Int) {
     val ml get() = copos.sum()
 }
+
+enum class Suplemento(val nome: String) { CREATINA("Creatina"), WHEY("Whey") }
+
+/** Um dia em que você tomou [qual]. */
+@Entity(primaryKeys = ["dia", "qual"])
+data class Dose(val dia: LocalDate, val qual: Suplemento)
 
 /** Uma medida do corpo: uma por dia de cada [parte]. */
 @Entity(primaryKeys = ["parte", "dia"])
@@ -149,7 +163,12 @@ data class Estado(
     val agua: List<Agua> = emptyList(),
     val medidas: List<Medida> = emptyList(),
     val copia: Copia? = null,
+    val doses: List<Dose> = emptyList(),
 ) {
+    fun diasDe(qual: Suplemento) = doses.filter { it.qual == qual }.map { it.dia }.toSet()
+    fun tomou(qual: Suplemento, dia: LocalDate) = Dose(dia, qual) in doses
+    fun tomar(qual: Suplemento, dia: LocalDate) = if (tomou(qual, dia)) this else copy(doses = doses + Dose(dia, qual))
+    fun desfazer(qual: Suplemento, dia: LocalDate) = copy(doses = doses - Dose(dia, qual))
     val catalogo by lazy {
         val saltos = notas.associate { it.exercicio to it.salto }
         // O id dos exercícios criados na 0.1 é o nome, que o catálogo pode ter ganhado depois: vale o seu.
@@ -231,15 +250,17 @@ fun conciliar(base: Estado, aqui: Estado, la: Estado): Estado {
         notas = lista({ it.notas }) { it.exercicio },
         agua = lista({ it.agua }) { it.dia }.sortedBy { it.dia },
         medidas = lista({ it.medidas }) { it.parte to it.dia }.sortedBy { it.dia },
+        doses = lista({ it.doses }) { it }.sortedBy { it.dia },
         perfil = if (aqui.perfil == null && la.perfil == null) null else Perfil(
             vale { it.objetivo }, vale { it.corpo }, vale { it.peso }, vale { it.altura }, vale { it.descanso }, vale { it.agua }, vale { it.esforco }, vale { it.lembrete }, vale { it.tema }, vale { it.copo }, vale { it.garrafa },
+            vale { it.creatina }, vale { it.creatinaHora }, vale { it.creatinaDias }, vale { it.usaWhey }, vale { it.whey }, vale { it.wheyHora }, vale { it.wheyDias },
         ),
     )
 }
 
 /** Se os dois lados guardam o mesmo, em qualquer ordem. O treino em andamento não conta: ele não sai do celular. */
 fun Estado.igual(outro: Estado): Boolean {
-    fun de(e: Estado) = listOf(e.programas, e.treinos, e.sessoes, e.proprios, e.notas, e.agua, e.medidas).map { it.toSet() }
+    fun de(e: Estado) = listOf(e.programas, e.treinos, e.sessoes, e.proprios, e.notas, e.agua, e.medidas, e.doses).map { it.toSet() }
     return perfil == outro.perfil && de(this) == de(outro)
 }
 
@@ -283,6 +304,9 @@ interface StreakDao {
     @Query("SELECT * FROM Agua ORDER BY dia") fun agua(): List<Agua>
     @Query("SELECT * FROM Medida ORDER BY dia") fun medidas(): List<Medida>
     @Query("SELECT * FROM Copia") fun copia(): Copia?
+    @Query("SELECT * FROM Dose ORDER BY dia") fun doses(): List<Dose>
+    @Upsert fun salvarDoses(l: List<Dose>)
+    @Delete fun apagarDoses(l: List<Dose>)
 
     @Upsert fun salvarProgramas(l: List<Programa>)
     @Upsert fun salvarTreinos(l: List<Treino>)
@@ -307,9 +331,9 @@ interface StreakDao {
 }
 
 @Database(
-    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class, Copia::class],
-    version = 8,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class, Copia::class, Dose::class],
+    version = 9,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -335,7 +359,7 @@ class Cofre(context: Context) {
     // shortcut: a abertura espera a leitura inteira; carregar aos poucos quando o histórico pesar.
     fun ler(): Estado = FILA.submit<Estado> {
         importar()
-        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas(), dao.agua(), dao.medidas(), dao.copia())
+        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas(), dao.agua(), dao.medidas(), dao.copia(), dao.doses())
     }.get()
 
     fun gravar(antes: Estado, depois: Estado) = FILA.execute { gravarJa(antes, depois) }
@@ -349,6 +373,7 @@ class Cofre(context: Context) {
         mudancas(antes.notas, depois.notas) { it.exercicio }.let { (salvar, apagar) -> dao.salvarNotas(salvar); dao.apagarNotas(apagar) }
         mudancas(antes.agua, depois.agua) { it.dia }.let { (salvar, apagar) -> dao.salvarAgua(salvar); dao.apagarAgua(apagar) }
         mudancas(antes.medidas, depois.medidas) { it.parte to it.dia }.let { (salvar, apagar) -> dao.salvarMedidas(salvar); dao.apagarMedidas(apagar) }
+        mudancas(antes.doses, depois.doses) { it }.let { (salvar, apagar) -> dao.salvarDoses(salvar); dao.apagarDoses(apagar) }
         if (antes.perfil != depois.perfil) depois.perfil?.let(dao::salvar)
         if (antes.andamento != depois.andamento) depois.andamento?.let(dao::salvar) ?: dao.apagarAndamento()
         // Junto com o resto, numa gravação só: a cópia não pode dizer que tem o que o celular ainda não tem.
@@ -393,12 +418,14 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
     )
 }
 
-private const val VERSAO = 9
+private const val VERSAO = 10
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
     put("versao", VERSAO)
-    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua).put("esforco", it.esforco).put("lembrete", it.lembrete).put("tema", it.tema?.name).put("copo", it.copo).put("garrafa", it.garrafa)) }
+    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua).put("esforco", it.esforco).put("lembrete", it.lembrete).put("tema", it.tema?.name).put("copo", it.copo).put("garrafa", it.garrafa)
+        .put("creatina", it.creatina).put("creatinaHora", it.creatinaHora).put("creatinaDias", it.creatinaDias).put("usaWhey", it.usaWhey).put("whey", it.whey).put("wheyHora", it.wheyHora).put("wheyDias", it.wheyDias)) }
+    put("doses", array(doses) { put("dia", it.dia.toString()); put("qual", it.qual.name) })
     put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto); put("salto", it.salto); put("barra", it.barra) })
     put("medidas", array(medidas) { put("parte", it.parte.name); put("dia", it.dia.toString()); put("valor", it.valor) })
     put("agua", array(agua) { put("dia", it.dia.toString()); put("copos", JSONArray(it.copos)); put("meta", it.meta) })
@@ -441,8 +468,10 @@ fun estadoDe(json: String): Estado = JSONObject(json).run {
                 numero("peso"), numero("altura")?.toInt(), optInt("descanso", 90), numero("agua")?.toInt(),
                 optBoolean("esforco"), optInt("lembrete"), if (has("tema")) Tema.valueOf(getString("tema")) else null,
                 optInt("copo", COPO), optInt("garrafa", GARRAFA),
+                optInt("creatina", 5), numero("creatinaHora")?.toInt(), optInt("creatinaDias", 7), optBoolean("usaWhey"), optInt("whey", 30), numero("wheyHora")?.toInt(), optInt("wheyDias", 4),
             )
         },
+        doses = lista("doses").lista { Dose(it.dia("dia"), Suplemento.valueOf(it.getString("qual"))) },
         notas = lista("notas").lista { Nota(it.getString("e"), it.optString("texto"), it.numero("salto"), it.numero("barra")) },
         medidas = lista("medidas").lista { Medida(Parte.valueOf(it.getString("parte")), it.dia("dia"), it.getDouble("valor")) },
         agua = lista("agua").lista { a -> a.getJSONArray("copos").let { Agua(a.dia("dia"), List(it.length()) { i -> it.getInt(i) }, a.getInt("meta")) } },

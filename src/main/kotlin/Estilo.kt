@@ -71,7 +71,7 @@ fun ComCores(escuro: Boolean, conteudo: @Composable () -> Unit) = CompositionLoc
 
 /** Sora, a fonte da Prumo: um arquivo só, com o peso ajustado por variação. */
 @OptIn(ExperimentalTextApi::class)
-private val SORA = FontFamily(
+internal val SORA = FontFamily(
     listOf(FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold).map {
         Font(R.font.sora, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
     },

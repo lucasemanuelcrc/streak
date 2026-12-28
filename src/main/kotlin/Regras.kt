@@ -221,6 +221,17 @@ fun proximoLembrete(agora: LocalDateTime, horas: Int): LocalDateTime {
     return doDia.firstOrNull { it > agora } ?: doDia.first().plusDays(1)
 }
 
+/** Quantas semanas seguidas, de segunda a domingo, tiveram pelo menos [meta] dias. A de hoje só entra se já chegou lá. */
+fun semanasSeguidas(dias: Set<LocalDate>, meta: Int, hoje: LocalDate): Int {
+    val porSemana = dias.groupingBy { segunda(it) }.eachCount()
+    fun cumprida(s: LocalDate) = (porSemana[s] ?: 0) >= meta
+    val esta = segunda(hoje)
+    return generateSequence(esta.minusWeeks(1)) { it.minusWeeks(1) }.takeWhile(::cumprida).count() + if (cumprida(esta)) 1 else 0
+}
+
+/** O próximo [hora]:00 depois de [agora]. */
+fun proximaHora(agora: LocalDateTime, hora: Int): LocalDateTime = agora.toLocalDate().atTime(hora, 0).let { if (it > agora) it else it.plusDays(1) }
+
 fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
 
 /** De quanto em quanto a carga pode subir num exercício. */

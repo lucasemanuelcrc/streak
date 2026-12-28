@@ -26,6 +26,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".HoraDoSuplemento" android:exported="false" />
         <receiver android:name=".Atalho" android:exported="false" android:label="Treino do dia">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

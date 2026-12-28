@@ -26,8 +26,15 @@ import kotlin.concurrent.thread
 private const val CANAL = "descanso"
 private const val CANAL_CONTAGEM = "descanso-contagem"
 private const val CANAL_AGUA = "agua"
+private const val CANAL_SUPLEMENTO = "suplemento"
+private const val QUAL = "qual"
+private const val ADIAR = "adiar"
 
-/** Pede ao app que abra direto na água. */
+/** Abre o app numa aba dos Suplementos; [TOMEI] já marca o dia. */
+const val ABA = "aba"
+const val TOMEI = "tomei"
+
+/** O nome antigo de [ABA] para a água, que notificações já mostradas ainda usam. */
 const val AGUA = "agua"
 
 /** O descanso, enquanto o app não está na tela, e o lembrete da água. */
@@ -37,7 +44,7 @@ object Aviso {
     private fun alarmes(c: Context) = c.getSystemService(AlarmManager::class.java)
     fun notificacoes(c: Context): NotificationManager = c.getSystemService(NotificationManager::class.java)
     fun naHoraExata(c: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes(c).canScheduleExactAlarms()
-    fun limpar(c: Context) = notificacoes(c).run { cancel(1); cancel(2); cancel(3) }
+    fun limpar(c: Context) = notificacoes(c).run { cancel(1); cancel(2); cancel(3); cancel(4); cancel(5) }
     fun abrir(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_IMMUTABLE)
 
     /** A contagem até [ate] numa notificação sem som, que também aparece na tela bloqueada. Quem conta é o Android. */
@@ -60,11 +67,19 @@ object Aviso {
         marcar(c, HoraDaAgua::class.java, if (horas > 0) proximoLembrete(LocalDateTime.now(), horas).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else 0)
     }
 
+    /** Agenda o lembrete diário de creatina e o de whey, no lugar do que estava agendado. */
+    fun lembrarSuplementos(c: Context, p: Perfil?) = Suplemento.entries.forEach { q ->
+        val hora = if (q == Suplemento.CREATINA) p?.creatinaHora else p?.wheyHora?.takeIf { p.usaWhey }
+        marcar(c, HoraDoSuplemento::class.java, hora?.let { proximaHora(LocalDateTime.now(), it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() } ?: 0, q.ordinal) { putExtra(QUAL, q.name) }
+    }
+
+    fun adiar(c: Context, q: Suplemento) = marcar(c, HoraDoSuplemento::class.java, System.currentTimeMillis() + 3_600_000, 10 + q.ordinal) { putExtra(QUAL, q.name) }
+
     /** Agenda para [ate], no lugar do que estava agendado; 0 só cancela. */
     fun agendar(c: Context, ate: Long) = marcar(c, FimDoDescanso::class.java, ate)
 
-    private fun marcar(c: Context, quem: Class<out BroadcastReceiver>, ate: Long) {
-        val toque = PendingIntent.getBroadcast(c, 0, Intent(c, quem), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun marcar(c: Context, quem: Class<out BroadcastReceiver>, ate: Long, codigo: Int = 0, extras: Intent.() -> Unit = {}) {
+        val toque = PendingIntent.getBroadcast(c, codigo, Intent(c, quem).apply(extras), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         alarmes(c).cancel(toque)
         if (ate <= System.currentTimeMillis()) return
         // Sem a permissão de hora exata o Android ainda avisa, mas pode atrasar.
@@ -82,6 +97,8 @@ class HoraDaAgua : BroadcastReceiver() {
                 val e = Cofre(c).ler()
                 val horas = e.perfil?.lembrete ?: 0
                 Aviso.lembrar(c, horas)
+                // Só ao ligar o celular ou atualizar o app, que esquecem o que estava agendado.
+                if (intent.action != null) Aviso.lembrarSuplementos(c, e.perfil)
                 val falta = LocalDate.now().let { e.metaDeAgua(it) - e.aguaDe(it) }
                 if (horas == 0 || falta <= 0 || intent.action != null) return@thread
                 val n = Aviso.notificacoes(c)
@@ -91,6 +108,49 @@ class HoraDaAgua : BroadcastReceiver() {
                     3,
                     Notification.Builder(c, CANAL_AGUA).setSmallIcon(R.drawable.gota).setContentTitle("Hora de beber água").setContentText("Faltam ${litros(falta)} para a meta de hoje.")
                         .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(PendingIntent.getActivity(c, 1, abrir, PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build(),
+                )
+            } finally {
+                fim.finish()
+            }
+        }
+    }
+}
+
+/** Lembra da creatina ou do whey, se o dia ainda não foi marcado. */
+class HoraDoSuplemento : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        val q = Suplemento.entries.find { it.name == intent.getStringExtra(QUAL) } ?: return
+        val id = 4 + q.ordinal
+        val n = Aviso.notificacoes(c)
+        if (intent.getBooleanExtra(ADIAR, false)) {
+            n.cancel(id)
+            Aviso.adiar(c, q)
+            return
+        }
+        val fim = goAsync()
+        thread {
+            try {
+                val e = Cofre(c).ler()
+                Aviso.lembrarSuplementos(c, e.perfil)
+                val p = e.perfil ?: return@thread
+                val hoje = LocalDate.now()
+                if (e.tomou(q, hoje) || q == Suplemento.WHEY && !p.usaWhey) return@thread
+                n.createNotificationChannel(NotificationChannel(CANAL_SUPLEMENTO, "Lembrete de creatina e whey", NotificationManager.IMPORTANCE_DEFAULT))
+                fun abrir(tomei: Boolean) = PendingIntent.getActivity(
+                    c, 20 + q.ordinal * 2 + if (tomei) 1 else 0,
+                    Intent(c, MainActivity::class.java).putExtra(ABA, 1 + q.ordinal).putExtra(TOMEI, tomei).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                val adiar = PendingIntent.getBroadcast(c, 30 + q.ordinal, Intent(c, HoraDoSuplemento::class.java).putExtra(QUAL, q.name).putExtra(ADIAR, true), PendingIntent.FLAG_IMMUTABLE)
+                val dias = e.diasDe(q).count { segunda(it) == segunda(hoje) }
+                val gramas = if (q == Suplemento.WHEY) p.whey else p.creatina
+                n.notify(
+                    id,
+                    Notification.Builder(c, CANAL_SUPLEMENTO).setSmallIcon(R.drawable.coqueteleira).setContentTitle(if (q == Suplemento.WHEY) "Hora do whey" else "Hora da creatina")
+                        .setContentText("$gramas g. Você tomou ${if (dias == 1) "1 dia" else "$dias dias"} nesta semana.")
+                        .addAction(Notification.Action.Builder(null, "Tomei", abrir(true)).build())
+                        .addAction(Notification.Action.Builder(null, "Daqui a 1 hora", adiar).build())
+                        .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(abrir(false)).setAutoCancel(true).build(),
                 )
             } finally {
                 fim.finish()
