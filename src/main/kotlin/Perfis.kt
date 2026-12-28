@@ -76,6 +76,7 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, conta: @Composable () -> U
     Column {
         Linha("Aparência", (p.tema ?: Tema.CLARO).nome) { aberta = "tema" }
         remember { Atalho.pedir(context) }?.let { Linha("Pôr o treino do dia na tela inicial", seta = false, aoTocar = it) }
+        ProcurarAtualizacao()
     }
     if (Nuvem.ligada) conta()
     val versao = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }

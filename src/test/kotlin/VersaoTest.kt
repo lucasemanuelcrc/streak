@@ -21,4 +21,10 @@ class VersaoTest {
         assertNull(versaoDe(resposta("teste", apk)))
         assertNull(versaoDe("""{"message":"Not Found"}"""))
     }
+
+    @Test fun esperaCincoMinutosEntreConsultas() {
+        assertEquals(false, horaDeConsultar(1_000_000, 1_000_000 + 299_999))
+        assertEquals(true, horaDeConsultar(1_000_000, 1_000_000 + 300_000))
+        assertEquals(true, horaDeConsultar(1_000_000, 500_000))
+    }
 }

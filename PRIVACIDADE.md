@@ -21,7 +21,7 @@ As regras do banco só deixam a sua conta ler, alterar e apagar a sua cópia. A 
 
 ## O que mais sai do celular
 
-Uma vez por dia o app pergunta ao GitHub qual é a última versão. Seus dados não vão nesse pedido, mas o GitHub, como qualquer site, vê o endereço de rede de quem pergunta.
+Ao ser aberto, no máximo uma vez a cada cinco minutos, e quando você toca em **Procurar atualização**, o app pergunta ao GitHub qual é a última versão. Seus dados não vão nesse pedido, mas o GitHub, como qualquer site, vê o endereço de rede de quem pergunta.
 
 Não há anúncios, rastreamento nem ferramentas de estatística de uso.
 
