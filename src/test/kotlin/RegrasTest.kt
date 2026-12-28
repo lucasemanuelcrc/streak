@@ -169,6 +169,26 @@ class RegrasTest {
         assertEquals(22.9, imc(70.0, 175), 0.05)
     }
 
+    @Test fun aguaDoDia() {
+        assertEquals(listOf(2450, 2950), listOf(false, true).map { metaDeAgua(Perfil(peso = 70.0), it) })
+        assertEquals(2500, metaDeAgua(null, treina = true))
+        assertEquals(3000, metaDeAgua(Perfil(peso = 70.0, agua = 3000), treina = true))
+        val dia = LocalDate.of(2026, 12, 28)
+        val e = Estado(perfil = Perfil(peso = 70.0)).beber(COPO, dia).beber(500, dia)
+        assertEquals(listOf(Agua(dia, listOf(250, 500), 2450)), e.agua)
+        assertEquals(0, e.aguaDe(dia.plusDays(1))) // zera no dia seguinte
+        assertEquals(250, e.semOUltimoCopo(dia).aguaDe(dia))
+        assertEquals(emptyList<Agua>(), e.semOUltimoCopo(dia).semOUltimoCopo(dia).semOUltimoCopo(dia).agua)
+        // trocar a meta vale para hoje, e não para os dias que passaram
+        val dois = e.beber(COPO, dia.plusDays(1)).comMetaDeAgua(3000, dia.plusDays(1))
+        assertEquals(listOf(2450, 3000), dois.agua.map { it.meta })
+        // dia de treino: vale antes e depois de treinar
+        val t = Estado(listOf(Programa(1, "p", Divisao.LIVRE, dia, ativo = true)), listOf(Treino(1, 1, "A", 0, bit(1))))
+        assertEquals(2500, t.metaDeAgua(dia))
+        assertEquals(2500, t.copy(sessoes = listOf(Sessao(1, dia, 1, "", 0, 0, emptyList()))).metaDeAgua(dia))
+        assertEquals(2000, t.metaDeAgua(dia.plusDays(1)))
+    }
+
     @Test fun duracaoEstimada() {
         // 60 + 4 × 40 + 4 × 120 = 700 s; no bi-set, 3 voltas com um descanso só: 60 + 240 + 180 = 480 s
         val sozinho = Item("a", List(4) { Tipo.NORMAL }, descanso = 120)

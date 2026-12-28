@@ -5,6 +5,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 enum class Musculo(val nome: String) {
@@ -197,6 +198,13 @@ fun volumePorSemana(sessoes: List<Sessao>, n: Int, hoje: LocalDate): List<Pair<L
 fun semanasDoMes(primeiro: LocalDate): List<List<LocalDate?>> =
     (List(primeiro.dayOfWeek.value - 1) { null } + List(primeiro.lengthOfMonth()) { primeiro.plusDays(it.toLong()) })
         .chunked(7).map { it + List(7 - it.size) { null } }
+
+/** Um copo, em ml. */
+const val COPO = 250
+
+/** A sua meta do dia em ml ou, sem ela, a estimativa: 35 ml por kg, em passos de 50, e mais 500 ml no dia de treino. */
+fun metaDeAgua(p: Perfil?, treina: Boolean): Int =
+    p?.agua ?: ((p?.peso?.let { (it * 35 / 50).roundToInt() * 50 } ?: 2000) + if (treina) 500 else 0)
 
 fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
 

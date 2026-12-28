@@ -35,7 +35,7 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
@@ -212,6 +212,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
                                         tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { exportar(estado) }) { pagina = null }
+                                        tela.onde == Onde.AGUA -> TelaAgua(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
                                         tela.onde == Onde.PERIODOS -> Periodos(tela.estado) { pagina = Onde.HISTORICO }
                                         // Estas guardam a rolagem e as escolhas para quando você volta de um detalhe.
@@ -226,6 +227,7 @@ class MainActivity : ComponentActivity() {
                                                     programas = { aba = 1 },
                                                     editar = { treinoAberto = it.id; editando = true },
                                                     mudar = { p -> mudar(estado.copy(programas = estado.programas.map { if (it.id == p.id) p else it })) },
+                                                    agua = { pagina = Onde.AGUA },
                                                     ajustes = { pagina = Onde.CONFIGURACOES },
                                                 )
                                             }
@@ -243,14 +245,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
+    // Resume e pause: ao sair do app, o Android pode levar 10 segundos para chamar o stop.
+    override fun onResume() {
+        super.onResume()
         Aviso.appVisivel = true
         Aviso.limpar(this)
     }
 
-    override fun onStop() {
-        super.onStop()
+    override fun onPause() {
+        super.onPause()
         Aviso.appVisivel = false
         estado.andamento?.let { a ->
             val ultimo = a.itens.indexOfFirst { it.exercicio == a.series.lastOrNull()?.exercicio }

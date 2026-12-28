@@ -27,7 +27,7 @@ fun resumo(t: Treino) = when (t.itens.size) {
 @Composable
 fun Hoje(
     e: Estado, comecar: (Treino?) -> Unit, criar: () -> Unit, programas: () -> Unit, editar: (Treino) -> Unit,
-    mudar: (Programa) -> Unit, ajustes: () -> Unit,
+    mudar: (Programa) -> Unit, agua: () -> Unit, ajustes: () -> Unit,
 ) = PaginaCheia(fio = true) { altura ->
     // Relido ao voltar para o app, que pode ter ficado aberto de um dia para o outro.
     var hoje by remember { mutableStateOf(LocalDate.now()) }
@@ -58,7 +58,10 @@ fun Hoje(
                 Prumo(altura * 0.17f, altura * 0.13f, Modifier.align(Alignment.TopCenter))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.nome), "Streak", Modifier.height(16.dp))
-                    Icone(R.drawable.ajustes, "Configurações", Modifier.offset(x = 12.dp), aoTocar = ajustes)
+                    Row(Modifier.offset(x = 12.dp)) {
+                        Icone(R.drawable.gota, "Água", aoTocar = agua)
+                        Icone(R.drawable.ajustes, "Configurações", aoTocar = ajustes)
+                    }
                 }
             }
             Spacer(Modifier.height(altura * 0.05f))
@@ -66,7 +69,8 @@ fun Hoje(
             Texto(titulo, 38, FontWeight.SemiBold, modifier = Modifier.padding(vertical = 10.dp), centro = true)
             Texto(texto, 16, cor = LocalCores.current.fraca, centro = true)
         }
-        if (e.sessoes.isNotEmpty() || fazer != null) Semana(e.sessoes, hoje, Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp, bottom = 26.dp))
+        val treinados = remember(e.sessoes) { e.sessoes.map { it.dia }.toSet() }
+        if (treinados.isNotEmpty() || fazer != null) Semana(treinados, hoje, "Dias treinados nesta semana", Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp, bottom = 26.dp))
     }
 
     Column {
@@ -93,21 +97,20 @@ fun Hoje(
     }
 }
 
-/** A semana em sete pontos: verde é dia treinado, o aro é hoje. */
+/** A semana em sete pontos: verde é dia [feito][feitos], o aro é hoje. [nome] diz ao leitor de tela o que os pontos contam. */
 @Composable
-private fun Semana(sessoes: List<Sessao>, hoje: LocalDate, modifier: Modifier) {
+fun Semana(feitos: Set<LocalDate>, hoje: LocalDate, nome: String, modifier: Modifier) {
     val c = LocalCores.current
-    val inicio = segunda(hoje)
-    val semana = remember(sessoes, inicio) { (0L..6L).map { inicio.plusDays(it) }.map { dia -> dia to sessoes.any { it.dia == dia } } }
-    val feitos = semana.filter { it.second }.joinToString { diaDaSemana(it.first) }
+    val semana = (0L..6L).map { segunda(hoje).plusDays(it) }
+    val lista = semana.filter { it in feitos }.joinToString { diaDaSemana(it) }.ifEmpty { "nenhum ainda" }
     Row(
-        modifier.clearAndSetSemantics { contentDescription = if (feitos.isEmpty()) "Nenhum treino nesta semana ainda" else "Nesta semana você treinou: $feitos" },
+        modifier.clearAndSetSemantics { contentDescription = "$nome: $lista" },
         Arrangement.spacedBy(17.dp),
     ) {
-        semana.forEachIndexed { i, (dia, treinou) ->
+        semana.forEachIndexed { i, dia ->
             Column(Modifier.widthIn(min = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(12.dp).background(if (treinou) LASER else if (dia == hoje) Color.Transparent else c.borda, CircleShape)
+                    Modifier.size(12.dp).background(if (dia in feitos) LASER else if (dia == hoje) Color.Transparent else c.borda, CircleShape)
                         .then(if (dia == hoje) Modifier.border(3.dp, LASER, CircleShape) else Modifier),
                 )
                 Texto("STQQSSD"[i].toString(), 11, if (dia == hoje) FontWeight.SemiBold else FontWeight.Normal, if (dia == hoje) c.tinta else c.fraca)

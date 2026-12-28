@@ -95,7 +95,7 @@ data class Andamento(
     @PrimaryKey val id: Int = 1,
 )
 
-/** Tudo é opcional. [altura] em centímetros; [descanso], em segundos, é o de um exercício novo. */
+/** Tudo é opcional. [altura] em centímetros; [descanso], em segundos, é o de um exercício novo; [agua] é a meta em ml que você escolheu. */
 @Entity
 data class Perfil(
     val objetivo: Objetivo? = null,
@@ -103,12 +103,19 @@ data class Perfil(
     val peso: Double? = null,
     val altura: Int? = null,
     @ColumnInfo(defaultValue = "90") val descanso: Int = 90,
+    val agua: Int? = null,
     @PrimaryKey val id: Int = 1,
 )
 
 /** A sua anotação sobre um exercício, do catálogo ou seu. */
 @Entity
 data class Nota(@PrimaryKey val exercicio: String, val texto: String)
+
+/** O que você bebeu num dia, copo a copo, em ml, e a [meta] que valia nele. */
+@Entity
+data class Agua(@PrimaryKey val dia: LocalDate, val copos: List<Int>, val meta: Int) {
+    val ml get() = copos.sum()
+}
 
 data class Estado(
     val programas: List<Programa> = emptyList(),
@@ -118,6 +125,7 @@ data class Estado(
     val andamento: Andamento? = null,
     val perfil: Perfil? = null,
     val notas: List<Nota> = emptyList(),
+    val agua: List<Agua> = emptyList(),
 ) {
     val catalogo get() = CATALOGO + proprios
     val ativo get() = programas.find { it.ativo }
@@ -125,6 +133,18 @@ data class Estado(
     fun notaDe(exercicio: String) = notas.find { it.exercicio == exercicio }?.texto.orEmpty()
     fun comNota(exercicio: String, texto: String) =
         copy(notas = notas.filter { it.exercicio != exercicio } + if (texto.isBlank()) emptyList() else listOf(Nota(exercicio, texto)))
+    fun aguaDe(dia: LocalDate) = agua.find { it.dia == dia }?.ml ?: 0
+    fun metaDeAgua(dia: LocalDate): Int {
+        val doDia = ativo?.let { situacao(treinosDe(it.id), sessoes, it, dia).first }
+        return metaDeAgua(perfil, treina = doDia == Situacao.TREINO || sessoes.any { it.dia == dia })
+    }
+    fun beber(ml: Int, dia: LocalDate) = comAgua(Agua(dia, agua.find { it.dia == dia }?.copos.orEmpty() + ml, metaDeAgua(dia)))
+    fun semOUltimoCopo(dia: LocalDate) = agua.find { it.dia == dia }?.let { comAgua(it.copy(copos = it.copos.dropLast(1))) } ?: this
+    fun comMetaDeAgua(ml: Int?, dia: LocalDate): Estado {
+        val novo = copy(perfil = (perfil ?: Perfil()).copy(agua = ml))
+        return novo.copy(agua = agua.map { if (it.dia == dia) it.copy(meta = novo.metaDeAgua(dia)) else it })
+    }
+    private fun comAgua(a: Agua) = copy(agua = agua.filter { it.dia != a.dia } + if (a.copos.isEmpty()) emptyList() else listOf(a))
     fun novoItem(exercicio: String): Item {
         val item = Item(exercicio, descanso = perfil?.descanso ?: 90)
         return perfil?.objetivo?.let { item.copy(min = it.min, max = it.max) } ?: item
@@ -152,6 +172,8 @@ class Conversores {
     @TypeConverter fun paraDia(n: Long): LocalDate = LocalDate.ofEpochDay(n)
     @TypeConverter fun deDias(l: List<LocalDate>): String = l.joinToString(",") { it.toEpochDay().toString() }
     @TypeConverter fun paraDias(s: String): List<LocalDate> = s.split(",").filter { it.isNotEmpty() }.map { LocalDate.ofEpochDay(it.toLong()) }
+    @TypeConverter fun deCopos(l: List<Int>): String = l.joinToString(",")
+    @TypeConverter fun paraCopos(s: String): List<Int> = s.split(",").filter { it.isNotEmpty() }.map { it.toInt() }
     @TypeConverter fun deItens(l: List<Item>): String = itens(l).toString()
     @TypeConverter fun paraItens(s: String): List<Item> = JSONArray(s).itens()
     @TypeConverter fun deSeries(l: List<Serie>): String = series(l).toString()
@@ -167,6 +189,7 @@ interface StreakDao {
     @Query("SELECT * FROM Andamento") fun andamento(): Andamento?
     @Query("SELECT * FROM Perfil") fun perfil(): Perfil?
     @Query("SELECT * FROM Nota") fun notas(): List<Nota>
+    @Query("SELECT * FROM Agua ORDER BY dia") fun agua(): List<Agua>
 
     @Upsert fun salvarProgramas(l: List<Programa>)
     @Upsert fun salvarTreinos(l: List<Treino>)
@@ -175,19 +198,21 @@ interface StreakDao {
     @Upsert fun salvar(a: Andamento)
     @Upsert fun salvar(p: Perfil)
     @Upsert fun salvarNotas(l: List<Nota>)
+    @Upsert fun salvarAgua(l: List<Agua>)
 
     @Delete fun apagarProgramas(l: List<Programa>)
     @Delete fun apagarTreinos(l: List<Treino>)
     @Delete fun apagarSessoes(l: List<Sessao>)
     @Delete fun apagarExercicios(l: List<Exercicio>)
     @Delete fun apagarNotas(l: List<Nota>)
+    @Delete fun apagarAgua(l: List<Agua>)
     @Query("DELETE FROM Andamento") fun apagarAndamento()
 }
 
 @Database(
-    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -213,7 +238,7 @@ class Cofre(context: Context) {
     // shortcut: a abertura espera a leitura inteira; carregar aos poucos quando o histórico pesar.
     fun ler(): Estado = FILA.submit<Estado> {
         importar()
-        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas())
+        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas(), dao.agua())
     }.get()
 
     fun gravar(antes: Estado, depois: Estado) = FILA.execute { gravarJa(antes, depois) }
@@ -225,6 +250,7 @@ class Cofre(context: Context) {
         mudancas(antes.sessoes, depois.sessoes) { it.id }.let { (salvar, apagar) -> dao.salvarSessoes(salvar); dao.apagarSessoes(apagar) }
         mudancas(antes.proprios, depois.proprios) { it.id }.let { (salvar, apagar) -> dao.salvarExercicios(salvar); dao.apagarExercicios(apagar) }
         mudancas(antes.notas, depois.notas) { it.exercicio }.let { (salvar, apagar) -> dao.salvarNotas(salvar); dao.apagarNotas(apagar) }
+        mudancas(antes.agua, depois.agua) { it.dia }.let { (salvar, apagar) -> dao.salvarAgua(salvar); dao.apagarAgua(apagar) }
         if (antes.perfil != depois.perfil) depois.perfil?.let(dao::salvar)
         if (antes.andamento != depois.andamento) depois.andamento?.let(dao::salvar) ?: dao.apagarAndamento()
     }
@@ -269,9 +295,10 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
-    put("versao", 5)
-    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso)) }
+    put("versao", 6)
+    perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua)) }
     put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto) })
+    put("agua", array(agua) { put("dia", it.dia.toString()); put("copos", JSONArray(it.copos)); put("meta", it.meta) })
     put("programas", array(programas) {
         put("id", it.id); put("nome", it.nome); put("divisao", it.divisao.name); put("desde", it.desde.toString())
         put("ativo", it.ativo); put("arquivado", it.arquivado)
