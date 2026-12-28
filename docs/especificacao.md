@@ -1,6 +1,6 @@
 # Streak: como o app vai funcionar
 
-Proposta de como o app vai funcionar. Escrita em 27/12/2026 e atualizada em 28/12/2026, na versão 0.5. As decisões tomadas estão no fim.
+Proposta de como o app vai funcionar. Escrita em 27/12/2026 e atualizada em 28/12/2026, na versão 0.6. As decisões tomadas estão no fim.
 
 ## 1. Regras do produto
 
@@ -71,6 +71,7 @@ flowchart LR
   Hoje --> Andamento[Treino em andamento] --> Resumo --> Evolução
   Hoje --> Livre[Treino livre] --> Andamento
   Hoje --> Configurações --> Conta
+  Hoje --> Água
   Treinos --> Treino --> Editor[Editor do treino] --> Buscar[Buscar exercício] --> Detalhe[Detalhe do exercício]
   Treinos --> Programa[Ajustes do programa]
   Treino --> Andamento
@@ -93,7 +94,7 @@ flowchart LR
 | Resumo | Duração, carga total, séries, recordes | Salvar mudanças no treino, anotar |
 | Evolução | A linha de um exercício | Trocar de exercício, abrir o recorde, o histórico e os músculos da semana |
 | Histórico | Semanas seguidas e calendário dos treinos | Abrir, corrigir, apagar, comparar períodos |
-| Água (etapa 5) | Meta, quanto já bebeu, últimos 7 dias | Somar copos, desfazer, mudar a meta, ligar lembretes |
+| Água | Quanto já bebeu, com o peso do prumo enchendo, a meta e a semana | Somar copo ou garrafa, desfazer, mudar a meta |
 | Configurações | Perfil, treino e dados, em lista | Mudar o perfil e o descanso padrão, exportar; depois, conta, backup, importar, kg ou lb e apagar tudo |
 
 **Mais adiante:** medidas e fotos do corpo, calculadora de anilhas, de aquecimento e de carga máxima.
@@ -118,11 +119,11 @@ O app **pergunta** o tipo de corpo em vez de deduzir: o IMC (peso dividido pela 
 
 ### Água
 
-- **Meta do dia:** peso × 35 ml. Com 70 kg, cerca de 2,5 L. Dá para trocar pelo valor que você quiser.
-- **Dia de treino:** somar 500 ml (ajustável).
+- **Meta do dia:** peso × 35 ml. Com 70 kg, cerca de 2,5 L. Sem o peso, 2 L. Dá para trocar pelo valor que você quiser, que passa a valer igual todos os dias.
+- **Dia de treino:** a estimativa soma 500 ml.
 - **Registro:** um toque em copo (250 ml) ou garrafa (500 ml), com opção de desfazer. Zera a cada dia.
-- **Onde fica:** a decidir com um desenho antes, sem encher a Hoje.
-- **Lembretes:** opcionais; a permissão só é pedida quando você ligar.
+- **Onde fica:** página própria, aberta pela gota no alto da Hoje.
+- **Lembretes:** ainda não feitos. Opcionais; a permissão só é pedida quando você ligar.
 
 Os 35 ml por kg são uma regra prática, não uma diretriz oficial: a busca indicou que o parecer europeu (EFSA, 2010) fala em 25 a 35 ml por kg, mas não consegui abrir o documento. Os 500 ml do treino também não têm fonte oficial conferida. O app deve dizer que é uma estimativa e que quem tem problema de rim ou coração segue o médico.
 
@@ -179,18 +180,17 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | 4. Conta | Login, sincronização, importar e exportar |
 | 5. Extras | Água, medidas, calculadoras, Health Connect |
 
-**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** A 0.5 refez as telas a partir dos desenhos, trocou a aba Você pela recepção e pelas configurações e trouxe a logo nova. As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
+**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** A 0.5 refez as telas a partir dos desenhos, trocou a aba Você pela recepção e pelas configurações e trouxe a logo nova. A 0.6 trouxe o treino mais vivo, a contagem do descanso na tela bloqueada e a água, da etapa 5. As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
 
 **Da seção 3, ainda não feito:** atalhos de montagem (pirâmide, GVT, FST-7), cadência, esforço e anotação.
 
-**Da seção 4, ainda não feito:** como fazer o exercício (com as ilustrações), importar, kg ou lb e apagar tudo. O peso guarda só o valor atual; a evolução dele entra com as medidas (etapa 5).
+**Da seção 4, ainda não feito:** como fazer o exercício (há uma [amostra das ilustrações](prototipos/10-exercicios.png), a aprovar), importar, kg ou lb e apagar tudo. O peso guarda só o valor atual; a evolução dele entra com as medidas (etapa 5).
 
-**Movimento:** a barra, a troca de telas e os botões já são animados, sempre em menos de 0,3 segundo. Ficou para depois:
+**Movimento:** a barra, a troca de telas e os botões são animados, quase sempre em menos de 0,3 segundo. No treino, os números rolam, o nome do próximo exercício desliza, a linha do descanso encurta e marcar a série vibra de leve. Ficou para depois:
 
-- No treino: números que rolam, vibração curta ao marcar a série, linha do descanso que encurta e troca animada no bi-set.
 - No resumo e na evolução: números que contam, gráfico que se desenha e cartões que deslizam ao mudar de ordem.
 
-**Aviso de descanso:** precisa de duas permissões do Android, notificações e alarmes na hora exata. O app só pede durante o descanso, quando você toca no botão. Sem a segunda, o aviso pode atrasar cerca de um minuto.
+**Aviso de descanso:** fora do app, a contagem fica numa notificação sem som, na tela bloqueada e, do Android 16 em diante, no alto da tela. O aviso do fim precisa de duas permissões do Android, notificações e alarmes na hora exata. O app só pede durante o descanso, quando você toca no botão. Sem a segunda, o aviso pode atrasar cerca de um minuto.
 
 **Já existia na 0.1:** começar vazio, montar treinos simples, registrar séries, sugestão de carga, descanso de 90 s com o app aberto, gráfico por exercício, sequência e exportação.
 
@@ -209,6 +209,7 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | Telas | Minimalistas: uma tarefa por tela, com o resto a um toque. Desenho em imagem antes de programar |
 | Entrada | Login com Google quando a conta existir, com "Continuar sem conta" |
 | Logo | O S com a barra verde, no ícone e na primeira letra do nome |
+| Água | Página própria, sem encher a Hoje |
 | Falta num dia | O app oferece o treino depois, sem mudar os dias |
 
 ## Fontes

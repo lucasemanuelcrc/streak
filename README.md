@@ -7,7 +7,7 @@
 
 Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet. Parte da [Prumo](https://github.com/lucasemanuelcrc).
 
-## Recursos da versão 0.5
+## Recursos da versão 0.6
 
 - Uma tarefa por tela: a Hoje mostra o treino do dia e o botão de começar
 - Três perguntas na primeira abertura, que dá para pular: objetivo, como você se vê, peso e altura
@@ -20,13 +20,14 @@ Diário de treino de musculação para Android: o que treinar hoje, quanto coloc
 - Registro da série em um toque, com o app passando sozinho para o próximo exercício
 - Tipos de série: normal, aquecimento, até a falha, drop-set e rest-pause
 - Bi-set e tri-set, com o app alternando os exercícios
-- Descanso próprio para cada exercício, com aviso mesmo fora do app
+- Descanso próprio para cada exercício, com a contagem na tela bloqueada e aviso no fim
 - Resumo no fim do treino, com duração, volume e recordes
 - Treino em andamento salvo a cada série
 - Histórico em calendário, para abrir, corrigir ou apagar um treino
 - Página de cada exercício, com recorde, gráfico, todas as vezes e a sua anotação
 - Evolução da carga em cada exercício, séries por músculo e comparação entre períodos
 - Semanas seguidas de treino
+- Água do dia, com um toque por copo e meta estimada pelo peso
 - Configurações com o perfil, o descanso padrão e a exportação dos dados em JSON
 
 Os dados ficam no aparelho.
@@ -34,7 +35,6 @@ Os dados ficam no aparelho.
 ## Ainda não tem
 
 - Conta com cópia na nuvem
-- Meta e registro de água
 - Importar o arquivo exportado
 - Imagens dos exercícios
 
