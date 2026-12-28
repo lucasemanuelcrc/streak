@@ -52,6 +52,25 @@ private fun quando(t: Treino, hoje: LocalDate): String {
     return if (dias.size < 2) dias.firstOrNull() ?: "sem dia" else dias.dropLast(1).joinToString() + " e " + dias.last()
 }
 
+@Composable
+private fun CartaoTreino(letra: String, titulo: String, detalhe: String, destaque: Boolean = false, acima: String = "", aoTocar: () -> Unit) {
+    val c = LocalCores.current
+    val forma = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 116.dp).background(c.cartao, forma).border(if (destaque) 2.dp else 1.dp, if (destaque) LASER else c.borda, forma)
+            .clip(forma).clickable(role = Role.Button, onClick = aoTocar).padding(horizontal = 22.dp, vertical = 16.dp),
+        Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
+    ) {
+        Texto(letra, 46, FontWeight.SemiBold, if (destaque || acima.isNotEmpty()) c.tinta else c.fraca.copy(alpha = 0.45f), Modifier.widthIn(min = 40.dp))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            if (acima.isNotEmpty()) Texto(acima, 14, cor = c.verde)
+            Texto(titulo, 18, FontWeight.SemiBold)
+            Texto(detalhe, 14, cor = if (destaque) c.verde else c.fraca)
+        }
+        Image(painterResource(R.drawable.seta), null, colorFilter = ColorFilter.tint(c.fraca))
+    }
+}
+
 /** Os treinos do programa em uso. O nome do programa, no alto, troca de programa e abre os ajustes dele. */
 @Composable
 fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () -> Unit, mudar: (Estado) -> Unit) = Pagina {
@@ -74,19 +93,7 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
         val treinos = e.treinosDe(programa.id)
         treinos.forEach { t ->
             val deHoje = t.cai(hoje)
-            val forma = RoundedCornerShape(24.dp)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 116.dp).background(c.cartao, forma).border(if (deHoje) 2.dp else 1.dp, if (deHoje) LASER else c.borda, forma)
-                    .clip(forma).clickable(role = Role.Button) { abrir(t) }.padding(horizontal = 22.dp, vertical = 16.dp),
-                Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
-            ) {
-                Texto(t.letra(), 46, FontWeight.SemiBold, if (deHoje) c.tinta else c.fraca.copy(alpha = 0.45f), Modifier.widthIn(min = 40.dp))
-                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                    Texto(t.titulo(e.catalogo), 18, FontWeight.SemiBold)
-                    Texto(quando(t, hoje), 14, cor = if (deHoje) c.verde else c.fraca)
-                }
-                Image(painterResource(R.drawable.seta), null, colorFilter = ColorFilter.tint(c.fraca))
-            }
+            CartaoTreino(t.letra(), t.titulo(e.catalogo), quando(t, hoje), deHoje) { abrir(t) }
         }
         Toque("+ Novo treino") {
             val ordem = (treinos.maxOfOrNull { it.ordem } ?: -1) + 1
@@ -124,21 +131,24 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
 /** Pronto ou montando: uma pergunta por tela. Nada entra sem a pessoa ver. */
 @Composable
 fun NovoPrograma(e: Estado, voltar: () -> Unit, criar: (Divisao, Nivel?) -> Unit) = Column(Modifier.fillMaxSize()) {
-    // 0 caminho, 1 nível, 2 treinos do nível, 3 o programa por dentro, 4 montar o meu.
+    // 0 caminho, 1 nível, 2 treinos do nível, 3 a semana, 4 montar o meu, 5 um treino da semana.
     var passo by rememberSaveable { mutableIntStateOf(0) }
     var pronto by rememberSaveable { mutableStateOf(true) }
     var nivel by rememberSaveable { mutableStateOf(Nivel.INICIANTE) }
     var divisao by rememberSaveable { mutableStateOf(Divisao.ABC) }
     var aberto by rememberSaveable { mutableIntStateOf(0) }
-    fun antes() { passo = if (passo == 4) 0 else passo - 1 }
+    fun antes() { passo = when (passo) { 4 -> 0; 5 -> 3; else -> passo - 1 } }
     BackHandler(passo > 0) { antes() }
 
     Box(Modifier.weight(1f)) {
         key(passo) {
             Pagina {
                 Cabecalho("Novo programa", { if (passo == 0) voltar() else antes() })
+                val treinos = if (passo == 3 || passo == 5) montarPrograma(divisao, nivel, e.perfil?.descanso ?: 90, LocalDate.now()) { 0 }.second else emptyList()
+                fun dias(i: Int) = divisao.dias[i].joinToString { nomeDoDia(it).removeSuffix("-feira") }
+                if (passo == 5) Texto("${dias(aberto)} · treino ${treinos[aberto].letra()}", cor = LocalCores.current.fraca)
                 Texto(
-                    when (passo) { 0 -> "Como você quer começar?"; 1 -> "Há quanto tempo você treina?"; 2 -> nivel.titulo; 3 -> divisao.nome; else -> "Como dividir a semana?" },
+                    when (passo) { 0 -> "Como você quer começar?"; 1 -> "Há quanto tempo você treina?"; 2 -> nivel.titulo; 3 -> divisao.nome; 4 -> "Como dividir a semana?"; else -> treinos[aberto].titulo(e.catalogo) },
                     28, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp),
                 )
                 when (passo) {
@@ -150,19 +160,20 @@ fun NovoPrograma(e: Estado, voltar: () -> Unit, criar: (Divisao, Nivel?) -> Unit
                     2 -> nivel.divisoes.forEach { d ->
                         val tamanhos = PRONTOS.getValue(d).map { it.size }
                         val quantos = if (tamanhos.min() == tamanhos.max()) "${tamanhos.min()}" else "${tamanhos.min()} a ${tamanhos.max()}"
-                        Opcao(d.nome, false, "${d.dias.flatten().size} dias por semana · $quantos exercícios") { divisao = d; aberto = 0; passo = 3 }
+                        Opcao(d.nome, false, "${d.dias.flatten().size} dias por semana · $quantos exercícios") { divisao = d; passo = 3 }
                     }
                     3 -> {
-                        val (_, treinos) = montarPrograma(divisao, nivel, e.perfil?.descanso ?: 90, LocalDate.now()) { 0 }
-                        Column {
-                            treinos.forEachIndexed { i, t ->
-                                val dia = divisao.dias[i].joinToString { nomeDoDia(it) }
-                                val titulo = if (treinos.size == 1) t.nome else "${t.letra()} · ${t.titulo(e.catalogo)}"
-                                if (i == aberto) {
-                                    Spacer(Modifier.height(8.dp))
-                                    Etiqueta("$dia · $titulo")
-                                    t.itens.forEach { Linha(e.nomeDe(it.exercicio), "${it.principais} × ${it.faixa()}", seta = false) {} }
-                                } else Linha(titulo, dia) { aberto = i }
+                        Texto("${divisao.dias.flatten().size} dias por semana", cor = LocalCores.current.fraca)
+                        treinos.forEachIndexed { i, t ->
+                            CartaoTreino(t.letra(), t.titulo(e.catalogo), "${t.itens.size} exercícios", acima = dias(i)) { aberto = i; passo = 5 }
+                        }
+                    }
+                    5 -> treinos[aberto].itens.forEach { item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                            Mini(e.exercicio(item.exercicio))
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                                Texto(e.nomeDe(item.exercicio), 16, FontWeight.SemiBold)
+                                Texto("${item.principais} séries · ${item.min} a ${item.max} reps", 13, cor = LocalCores.current.fraca)
                             }
                         }
                     }
@@ -171,7 +182,7 @@ fun NovoPrograma(e: Estado, voltar: () -> Unit, criar: (Divisao, Nivel?) -> Unit
             }
         }
     }
-    if (passo != 2) Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
+    if (passo != 2 && passo != 5) Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
         when (passo) {
             0 -> Botao("Continuar") { passo = if (pronto) 1 else 4 }
             1 -> Botao("Continuar") { passo = 2 }

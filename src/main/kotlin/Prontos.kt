@@ -46,6 +46,14 @@ val PRONTOS: Map<Divisao, List<List<String>>> = mapOf(
     ),
 )
 
+/** Nome curto onde a lista de músculos ficaria comprida. Os outros saem dos músculos do treino. */
+private fun Divisao.apelido(i: Int): String? = when (this) {
+    Divisao.ABC, Divisao.ABC2X -> listOf(null, null, "Pernas")
+    Divisao.ABCD -> listOf(null, null, "Pernas", "Ombros e abdômen")
+    Divisao.ABCDE -> listOf(null, null, "Pernas", "Ombros", null)
+    else -> emptyList()
+}.getOrNull(i)
+
 /** O exercício na posição [i] do treino pronto, com as séries e repetições do nível. */
 private fun Nivel.item(exercicio: String, i: Int, descanso: Int): Item {
     val (series, min, max) = when (this) {
@@ -61,7 +69,8 @@ fun montarPrograma(divisao: Divisao, nivel: Nivel?, descanso: Int, hoje: LocalDa
     val p = Programa(id(), "Meu ${divisao.nome}", divisao, hoje, aprendendo = nivel == null && divisao != Divisao.LIVRE)
     return p to divisao.treinos.mapIndexed { i, nome ->
         val itens = if (nivel == null) emptyList() else PRONTOS.getValue(divisao)[i].mapIndexed { n, x -> nivel.item(x, n, descanso) }
-        Treino(id(), p.id, nome, i, bits(divisao.dias[i]), itens)
+        val apelido = if (nivel == null) null else divisao.apelido(i)
+        Treino(id(), p.id, if (apelido == null) nome else "$nome · $apelido", i, bits(divisao.dias[i]), itens)
     }
 }
 
