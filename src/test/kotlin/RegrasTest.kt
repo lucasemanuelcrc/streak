@@ -199,6 +199,38 @@ class RegrasTest {
         listOf("", "{}", "[]", "oi", """{"versao":99}""").forEach { assertThrows(Exception::class.java) { estadoDe(it) } }
     }
 
+    @Test fun celularENuvemSeJuntamSemPerderNada() {
+        val dia = LocalDate.of(2026, 12, 28)
+        fun treinos(vararg nomes: Pair<Int, String>) = nomes.map { (id, nome) -> Treino(id.toLong(), 1, nome, 0) }
+        fun nomes(e: Estado) = e.treinos.sortedBy { it.id }.map { it.nome }
+        val base = Estado(
+            treinos = treinos(1 to "a", 2 to "b", 3 to "c", 4 to "d", 5 to "e", 6 to "f", 7 to "g"),
+            perfil = Perfil(peso = 70.0, lembrete = 2),
+            agua = listOf(Agua(dia, listOf(250), 2500)),
+        )
+        // aqui: mudou 1, 5 e 6, apagou 2 e 7, criou 8; lá: mudou 3, 5 e 7, apagou 4 e 6, criou 9
+        val andamento = Andamento(1, "a", dia, 0, emptyList())
+        val aqui = base.copy(treinos = treinos(1 to "a aqui", 3 to "c", 4 to "d", 5 to "e aqui", 6 to "f aqui", 8 to "novo aqui"), perfil = Perfil(peso = 70.0, lembrete = 2, tema = Tema.ESCURO), andamento = andamento)
+        val la = base.copy(treinos = treinos(1 to "a", 2 to "b", 3 to "c lá", 5 to "e lá", 7 to "g lá", 9 to "novo lá"), perfil = Perfil(peso = 72.0), agua = emptyList())
+        val junto = conciliar(base, aqui, la)
+        assertEquals(listOf("a aqui", "c lá", "e aqui", "f aqui", "g lá", "novo aqui", "novo lá"), nomes(junto))
+        assertEquals(Perfil(peso = 72.0, tema = Tema.ESCURO), junto.perfil)
+        assertEquals(emptyList<Agua>() to andamento, junto.agua to junto.andamento)
+        // o outro celular recebe o mesmo, e daí em diante ninguém tem o que gravar
+        assertTrue(conciliar(la, la, junto).igual(junto))
+        assertTrue(conciliar(junto, junto, junto).igual(junto))
+        assertTrue(abrir(junto.fechar()).igual(junto))
+        // sem base, soma os dois; com a cópia de lá como base e nada aqui, apaga o que está lá
+        assertEquals(9, conciliar(Estado(), aqui, la.copy(treinos = la.treinos.filter { it.id != 5L } + treinos(4 to "d"))).treinos.size)
+        assertEquals(emptyList<String>(), nomes(conciliar(la, Estado(perfil = Perfil()), la)))
+        // cada lado ligou um programa: vale o daqui, e lá passa a valer o mesmo
+        fun programas(ativo: Long) = Estado(programas = (1L..3L).map { Programa(it, "p$it", Divisao.AB, dia, ativo = it == ativo) })
+        val ligado = conciliar(programas(1), programas(2), programas(3))
+        assertEquals(listOf(2L), ligado.programas.filter { it.ativo }.map { it.id })
+        assertEquals(listOf(2L), conciliar(programas(3), programas(3), ligado).programas.filter { it.ativo }.map { it.id })
+        assertEquals(listOf(3L), conciliar(programas(1), programas(1), programas(3)).programas.filter { it.ativo }.map { it.id })
+    }
+
     @Test fun todoExercicioTemDesenhoEPassos() {
         assertEquals(CATALOGO.size, COMO_FAZER.size)
         CATALOGO.forEach { x ->

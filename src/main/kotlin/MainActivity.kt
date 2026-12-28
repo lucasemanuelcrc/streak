@@ -43,13 +43,13 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
 private class Tela(
     val onde: Onde, val estado: Estado, val andamento: Andamento?, val feito: Sessao?, val treino: Treino?,
-    val sessao: Sessao?, val exercicio: String?, val itensFeitos: String,
+    val sessao: Sessao?, val exercicio: String?, val itensFeitos: String, val naConta: Estado?,
 )
 
 /** Começa rápido e termina suave: o grosso do movimento sai nos primeiros quadros, para o toque parecer imediato. */
@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) querAgua = intent.getBooleanExtra(AGUA, false)
         estado.perfil?.lembrete?.let { if (it > 0) Aviso.lembrar(this, it) }
         Atalho.desenhar(this, estado)
+        Nuvem.ligar(this)
         fun mudar(novo: Estado) {
             cofre.gravar(estado, novo)
             val ate = novo.andamento?.descansoAte ?: 0
@@ -158,6 +159,19 @@ class MainActivity : ComponentActivity() {
                         .onFailure { recado = it.message.takeIf { m -> m == MAIS_NOVA } ?: "Este arquivo não é uma cópia do Streak." }
                 }
             }
+            // A cópia que já estava na conta, enquanto você escolhe se traz.
+            var naConta by remember { mutableStateOf<Estado?>(null) }
+            fun comConta(acao: suspend () -> Unit) { escopo.launch { recado = Nuvem.tentar(acao) } }
+            fun entrar(semCopia: () -> Unit) = comConta {
+                Nuvem.entrar(this@MainActivity)
+                // Na entrada, sem conseguir ler a cópia, volta tudo: ou você entrou e viu o que tem lá, ou não entrou.
+                val la = if (chegando) try { Nuvem.ler() } catch (e: Exception) { Nuvem.sair(); throw e } else null
+                if (la == null || la.treinos.isEmpty() && la.sessoes.isEmpty()) semCopia() else naConta = la
+            }
+            val uid = Nuvem.conta?.uid
+            val deOutra = uid != null && estado.copia.let { it != null && it.uid != uid }
+            LaunchedEffect(uid, chegando, deOutra) { if (uid != null && !chegando && !deOutra) Nuvem.manter({ estado }, ::mudar) }
+
             val exportar = { salvar.launch("streak-${LocalDate.now()}.json") }
             // Qualquer tipo: cada app de arquivos dá um nome diferente para o JSON.
             val trazer = { escolher.launch(arrayOf("*/*")) }
@@ -168,7 +182,7 @@ class MainActivity : ComponentActivity() {
             val aberta = when {
                 andamento != null -> Onde.TREINANDO
                 feito != null -> Onde.RESUMO
-                chegando -> Onde.BOAS_VINDAS
+                chegando -> if (naConta == null) Onde.BOAS_VINDAS else Onde.ACHADOS
                 exercicioAberto != null -> Onde.EXERCICIO
                 sessao != null -> Onde.SESSAO
                 treino != null -> if (editando) Onde.EDITOR else Onde.TREINO
@@ -177,13 +191,13 @@ class MainActivity : ComponentActivity() {
             }
             // Com um treino ou um editor aberto, o lembrete não tira você de lá.
             LaunchedEffect(querAgua) { if (querAgua && aberta in NAS_ABAS) pagina = Onde.AGUA; querAgua = false }
-            val agora = Tela(aberta, estado, andamento, feito, treino, sessao, exercicioAberto, itensFeitos)
+            val agora = Tela(aberta, estado, andamento, feito, treino, sessao, exercicioAberto, itensFeitos, naConta)
             val guardado = rememberSaveableStateHolder()
             // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
             val fundo = animateColorAsState(if (treinando || escuro) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo") // o treino é sempre escuro, para a academia
 
             ComCores(escuro) { Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding()) {
-                AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState) }, label = "tela") { onde ->
+                AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState || initialState == Onde.ACHADOS) }, label = "tela") { onde ->
                     // A tela que está saindo fica como estava e não aceita toque, para um toque duplo não repetir a ação.
                     val foto = remember { arrayOf(agora) }
                     val saindo = onde != aberta
@@ -199,10 +213,22 @@ class MainActivity : ComponentActivity() {
                         ComCores(escuro || andamento != null) {
                                 Box(if (saindo) Modifier.pointerInput(Unit) { semToque() } else Modifier) {
                                     when {
-                                        tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil, trazer) {
+                                        tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil, ::entrar, trazer) {
                                             if (estado.perfil == null) mudarPerfil(Perfil())
                                             chegando = false
                                         }
+                                        tela.onde == Onde.ACHADOS && tela.naConta != null -> Achados(
+                                            tela.naConta,
+                                            trazer = {
+                                                val junto = estado.trazer(tela.naConta)
+                                                mudar(junto.copy(perfil = junto.perfil ?: Perfil(), copia = tela.naConta.copia))
+                                                chegando = false
+                                                naConta = null
+                                            },
+                                            // Com a cópia de lá como base e nada aqui, a próxima vez que os dois se falarem apaga o que está lá.
+                                            doZero = { mudar(estado.copy(copia = tela.naConta.copia)); naConta = null },
+                                            voltar = { Nuvem.sair(); naConta = null },
+                                        )
                                         andamento != null -> Treinando(
                                             tela.estado, andamento,
                                             mudar = { mudar(estado.copy(andamento = it)) },
@@ -256,7 +282,14 @@ class MainActivity : ComponentActivity() {
                                             aba = 1
                                         }
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
-                                        tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, exportar, trazer) { pagina = null }
+                                        tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, exportar, trazer, {
+                                            SecaoDaConta(tela.estado.copia?.quando, { entrar {} }) {
+                                                comConta {
+                                                    Nuvem.apagar(this@MainActivity)
+                                                    mudar(estado.copy(copia = null))
+                                                }
+                                            }
+                                        }) { pagina = null }
                                         tela.onde == Onde.AGUA -> TelaAgua(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.CORPO -> TelaCorpo(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
@@ -284,13 +317,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 achado?.let { a ->
-                        val dias = a.sessoes.map { it.dia }.distinct().size
-                        Confirmar("Achei ${quantos(a.treinos.size, "treino", "treinos")} e ${quantos(dias, "dia", "dias")} de histórico. Nada do que já está aqui será apagado.", "Trazer", { achado = null }) {
+                        Confirmar("Achei ${a.tamanho()}. Nada do que já está aqui será apagado.", "Trazer", { achado = null }) {
                             val junto = estado.trazer(a)
                             mudar(junto.copy(perfil = junto.perfil ?: Perfil()))
                             chegando = false
                         }
                 }
+                if (deOutra) AlertDialog(
+                    { Nuvem.sair() },
+                    text = { Texto("Os treinos deste celular estavam em outra conta. Juntar com os de ${Nuvem.conta?.email}?") },
+                    confirmButton = { TextButton({ mudar(estado.copy(copia = null)) }) { Texto("Juntar", cor = LocalCores.current.verde) } },
+                    dismissButton = { TextButton({ Nuvem.sair() }) { Texto("Cancelar", cor = LocalCores.current.fraca) } },
+                )
                 if (recado.isNotEmpty())
                     AlertDialog({ recado = "" }, text = { Texto(recado) }, confirmButton = { TextButton({ recado = "" }) { Texto("OK", cor = LocalCores.current.verde) } })
                 AnimatedVisibility(aberta in NAS_ABAS, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(100))) {
@@ -303,6 +341,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         querAgua = intent.getBooleanExtra(AGUA, false)
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        Nuvem.voltar()
     }
 
     // Resume e pause: ao sair do app, o Android pode levar 10 segundos para chamar o stop.

@@ -17,9 +17,12 @@ import androidx.room.TypeConverters
 import androidx.room.Upsert
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /** [salto] é quanto a carga sobe quando todas as séries batem o topo da faixa. */
 @Entity
@@ -127,6 +130,10 @@ data class Agua(@PrimaryKey val dia: LocalDate, val copos: List<Int>, val meta: 
 @Entity(primaryKeys = ["parte", "dia"])
 data class Medida(val parte: Parte, val dia: LocalDate, val valor: Double)
 
+/** O que este celular e a conta [uid] tinham em comum na última vez que se falaram: por ela se sabe, de cada lado, o que mudou e o que foi apagado. */
+@Entity
+class Copia(val uid: String, val dados: ByteArray, val quando: Long, @PrimaryKey val id: Int = 1)
+
 data class Estado(
     val programas: List<Programa> = emptyList(),
     val treinos: List<Treino> = emptyList(),
@@ -137,6 +144,7 @@ data class Estado(
     val notas: List<Nota> = emptyList(),
     val agua: List<Agua> = emptyList(),
     val medidas: List<Medida> = emptyList(),
+    val copia: Copia? = null,
 ) {
     val catalogo by lazy {
         val saltos = notas.associate { it.exercicio to it.salto }
@@ -189,20 +197,46 @@ data class Estado(
 
     /** Junta o que veio de um arquivo. O que já está aqui fica como está: só entra o que falta. */
     fun trazer(de: Estado): Estado {
-        fun <T> juntar(aqui: List<T>, la: List<T>, id: (T) -> Any) = aqui.map(id).toSet().let { tem -> aqui + la.filter { id(it) !in tem } }
-        val meus = sessoes.map { it.id }.toSet()
-        return copy(
-            programas = juntar(programas, if (ativo == null) de.programas else de.programas.map { it.copy(ativo = false) }) { it.id },
-            treinos = juntar(treinos, de.treinos) { it.id },
-            // Até a 0.6 o arquivo não levava o id do treino feito: vale o dia, a hora e o nome.
-            sessoes = juntar(sessoes, de.sessoes.filter { it.id !in meus }) { Triple(it.dia, it.inicio, it.nome) }.sortedWith(compareBy({ it.dia }, { it.inicio })),
-            proprios = juntar(proprios, de.proprios) { it.id },
-            notas = juntar(notas, de.notas) { it.exercicio },
-            agua = juntar(agua, de.agua) { it.dia }.sortedBy { it.dia },
-            medidas = juntar(medidas, de.medidas) { it.parte to it.dia }.sortedBy { it.dia },
-            perfil = if (perfil == null || perfil == Perfil()) de.perfil ?: perfil else perfil,
-        )
+        // Até a 0.6 o arquivo não levava o id do treino feito: vale o dia, a hora e o nome.
+        fun quem(s: Sessao) = Triple(s.dia, s.inicio, s.nome)
+        val meus = sessoes.map(::quem).toSet()
+        return conciliar(Estado(), this, de.copy(sessoes = de.sessoes.filter { quem(it) !in meus }))
     }
+}
+
+/**
+ * Junta dois lados que saíram da mesma [base]: de cada registro vale o lado que mudou. Se os dois mudaram, vale o daqui;
+ * o que um lado apagou e o outro mudou fica. Com a base vazia, soma os dois.
+ */
+fun conciliar(base: Estado, aqui: Estado, la: Estado): Estado {
+    fun <T> lista(f: (Estado) -> List<T>, id: (T) -> Any): List<T> {
+        val (antes, meus, deles) = listOf(base, aqui, la).map { f(it).associateBy(id) }
+        return (meus.keys + deles.keys).mapNotNull { if (meus[it] == antes[it] || meus[it] == null && deles[it] != antes[it]) deles[it] else meus[it] }
+    }
+    val (antes, meu, deles) = listOf(base, aqui, la).map { it.perfil ?: Perfil() }
+    fun <T> vale(f: (Perfil) -> T) = if (f(meu) == f(antes)) f(deles) else f(meu)
+    val programas = lista({ it.programas }) { it.id }
+    // Cada lado pode ter ligado um programa: continua ligado o daqui.
+    val ligados = programas.filter { it.ativo }.map { it.id }
+    val ligado = aqui.ativo?.id?.takeIf { it in ligados } ?: ligados.firstOrNull()
+    return aqui.copy(
+        programas = programas.map { it.copy(ativo = it.id == ligado) },
+        treinos = lista({ it.treinos }) { it.id },
+        sessoes = lista({ it.sessoes }) { it.id }.sortedWith(compareBy({ it.dia }, { it.inicio })),
+        proprios = lista({ it.proprios }) { it.id },
+        notas = lista({ it.notas }) { it.exercicio },
+        agua = lista({ it.agua }) { it.dia }.sortedBy { it.dia },
+        medidas = lista({ it.medidas }) { it.parte to it.dia }.sortedBy { it.dia },
+        perfil = if (aqui.perfil == null && la.perfil == null) null else Perfil(
+            vale { it.objetivo }, vale { it.corpo }, vale { it.peso }, vale { it.altura }, vale { it.descanso }, vale { it.agua }, vale { it.esforco }, vale { it.lembrete }, vale { it.tema },
+        ),
+    )
+}
+
+/** Se os dois lados guardam o mesmo, em qualquer ordem. O treino em andamento não conta: ele não sai do celular. */
+fun Estado.igual(outro: Estado): Boolean {
+    fun de(e: Estado) = listOf(e.programas, e.treinos, e.sessoes, e.proprios, e.notas, e.agua, e.medidas).map { it.toSet() }
+    return perfil == outro.perfil && de(this) == de(outro)
 }
 
 private fun <T> JSONArray.lista(f: (JSONObject) -> T) = List(length()) { f(getJSONObject(it)) }
@@ -244,6 +278,7 @@ interface StreakDao {
     @Query("SELECT * FROM Nota") fun notas(): List<Nota>
     @Query("SELECT * FROM Agua ORDER BY dia") fun agua(): List<Agua>
     @Query("SELECT * FROM Medida ORDER BY dia") fun medidas(): List<Medida>
+    @Query("SELECT * FROM Copia") fun copia(): Copia?
 
     @Upsert fun salvarProgramas(l: List<Programa>)
     @Upsert fun salvarTreinos(l: List<Treino>)
@@ -254,6 +289,7 @@ interface StreakDao {
     @Upsert fun salvarNotas(l: List<Nota>)
     @Upsert fun salvarAgua(l: List<Agua>)
     @Upsert fun salvarMedidas(l: List<Medida>)
+    @Upsert fun salvar(c: Copia)
 
     @Delete fun apagarProgramas(l: List<Programa>)
     @Delete fun apagarTreinos(l: List<Treino>)
@@ -263,12 +299,13 @@ interface StreakDao {
     @Delete fun apagarAgua(l: List<Agua>)
     @Delete fun apagarMedidas(l: List<Medida>)
     @Query("DELETE FROM Andamento") fun apagarAndamento()
+    @Query("DELETE FROM Copia") fun apagarCopia()
 }
 
 @Database(
-    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class],
-    version = 5,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class, Copia::class],
+    version = 6,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -294,7 +331,7 @@ class Cofre(context: Context) {
     // shortcut: a abertura espera a leitura inteira; carregar aos poucos quando o histórico pesar.
     fun ler(): Estado = FILA.submit<Estado> {
         importar()
-        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas(), dao.agua(), dao.medidas())
+        Estado(dao.programas(), dao.treinos(), dao.sessoes(), dao.exercicios(), dao.andamento(), dao.perfil(), dao.notas(), dao.agua(), dao.medidas(), dao.copia())
     }.get()
 
     fun gravar(antes: Estado, depois: Estado) = FILA.execute { gravarJa(antes, depois) }
@@ -310,6 +347,8 @@ class Cofre(context: Context) {
         mudancas(antes.medidas, depois.medidas) { it.parte to it.dia }.let { (salvar, apagar) -> dao.salvarMedidas(salvar); dao.apagarMedidas(apagar) }
         if (antes.perfil != depois.perfil) depois.perfil?.let(dao::salvar)
         if (antes.andamento != depois.andamento) depois.andamento?.let(dao::salvar) ?: dao.apagarAndamento()
+        // Junto com o resto, numa gravação só: a cópia não pode dizer que tem o que o celular ainda não tem.
+        if (antes.copia !== depois.copia) depois.copia?.let(dao::salvar) ?: dao.apagarCopia()
     }
 
     /** Traz para o banco o arquivo da versão 0.1, que os dados de teste também usam. */
@@ -405,4 +444,8 @@ fun estadoDe(json: String): Estado = JSONObject(json).run {
     )
 }
 
-const val MAIS_NOVA = "Este arquivo é de uma versão mais nova do Streak. Atualize o app e tente de novo."
+const val MAIS_NOVA = "Esta cópia é de uma versão mais nova do Streak. Atualize o app e tente de novo."
+
+/** O mesmo texto da exportação, compactado, para a nuvem. */
+fun Estado.fechar(): ByteArray = ByteArrayOutputStream().also { s -> GZIPOutputStream(s).use { it.write(paraJson().encodeToByteArray()) } }.toByteArray()
+fun abrir(dados: ByteArray): Estado = estadoDe(GZIPInputStream(dados.inputStream()).use { it.readBytes() }.decodeToString())

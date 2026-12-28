@@ -5,9 +5,9 @@
   </picture>
 </h1>
 
-Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet. Parte da [Prumo](https://github.com/lucasemanuelcrc).
+Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet, e a conta é opcional. Parte da [Prumo](https://github.com/lucasemanuelcrc).
 
-## Recursos da versão 0.7
+## Recursos da versão 0.8
 
 - Uma tarefa por tela: a Hoje mostra o treino do dia e o botão de começar
 - Três perguntas na primeira abertura, que dá para pular: objetivo, como você se vê, peso e altura
@@ -36,12 +36,13 @@ Diário de treino de musculação para Android: o que treinar hoje, quanto coloc
 - Claro, escuro ou igual ao celular; o treino é sempre escuro
 - Treino do dia na tela inicial do celular
 - Cópia de todos os dados num arquivo, para guardar e trazer de volta
+- Conta Google opcional: a cópia sobe sozinha para a nuvem e leva os mesmos treinos para outro celular
+- Sair e apagar a conta, com a cópia da nuvem, dentro do app
 
-Os dados ficam no aparelho.
+Sem conta, os dados ficam só no aparelho.
 
 ## Ainda não tem
 
-- Conta com cópia na nuvem
 - Cargas em libras
 
 ## Compilar
@@ -55,6 +56,14 @@ gradle testDebugUnitTest assembleDebug
 O APK sai em `~/.streak-build/outputs/apk/debug/`.
 
 O plano e os desenhos das telas estão em [`docs/`](docs/); a logo, em [`marca/`](marca/), sai de `node marca/gerar.mjs`.
+
+## Ligar a conta
+
+Sem o arquivo do Firebase o app compila e funciona, só sem a conta. Para ligar:
+
+1. No [console do Firebase](https://console.firebase.google.com), crie um projeto e um app Android com o pacote `app.streak.treino` e o SHA-1 da sua chave de assinatura.
+2. Em **Authentication**, ative o **Google**. Só depois baixe o `google-services.json` e coloque na raiz do projeto.
+3. Em **Firestore Database**, crie o banco em modo de produção e publique as regras de [`firestore.rules`](firestore.rules).
 
 ## Dados de teste
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -133,19 +134,22 @@ private data class AoApertar(val tom: Color) : IndicationNodeFactory {
     }
 }
 
-/** [fundo] transparente deixa só o contorno, para a ação que não é a principal da tela. */
+/** [fundo] transparente deixa só o contorno, para a ação que não é a principal da tela. [antes] é um desenho ao lado do texto. */
 @Composable
-fun Botao(texto: String, modifier: Modifier = Modifier, ativo: Boolean = true, fundo: Color = LocalCores.current.tinta, aoTocar: () -> Unit) {
+fun Botao(texto: String, modifier: Modifier = Modifier, ativo: Boolean = true, fundo: Color = LocalCores.current.tinta, antes: @Composable () -> Unit = {}, aoTocar: () -> Unit) {
     val c = LocalCores.current
     val contorno = fundo == Color.Transparent
     val letra = when { !ativo -> c.fraca; contorno -> c.tinta; fundo == LASER -> CLARO.tinta; else -> c.fundo }
-    Box(
+    Row(
         modifier.fillMaxWidth().heightIn(min = 62.dp)
             .clickable(null, AoApertar(letra), enabled = ativo, role = Role.Button, onClick = aoTocar)
             .background(if (ativo) fundo else c.borda, CircleShape)
             .then(if (contorno) Modifier.border(1.5.dp, c.borda, CircleShape) else Modifier).padding(horizontal = 24.dp, vertical = 8.dp),
-        Alignment.Center,
-    ) { Texto(texto, 17, FontWeight.SemiBold, letra, centro = true) }
+        Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        antes()
+        Texto(texto, 17, FontWeight.SemiBold, letra, centro = true)
+    }
 }
 
 @Composable

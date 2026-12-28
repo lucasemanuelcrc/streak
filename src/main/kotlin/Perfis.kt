@@ -53,7 +53,7 @@ private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrange
 }
 
 @Composable
-fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, trazer: () -> Unit, voltar: () -> Unit) = Pagina {
+fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, trazer: () -> Unit, conta: @Composable () -> Unit, voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
     val context = LocalContext.current
     var aberta by rememberSaveable { mutableStateOf("") }
@@ -78,11 +78,12 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
         Linha("Aparência", p.tema?.nome ?: IGUAL) { aberta = "tema" }
         remember { Atalho.pedir(context) }?.let { Linha("Pôr o treino do dia na tela inicial", seta = false, aoTocar = it) }
     }
+    if (Nuvem.ligada) conta()
     Spacer(Modifier.height(16.dp))
     Etiqueta("dados")
     Column {
-        Linha("Salvar uma cópia", aoTocar = exportar)
-        Linha("Trazer de uma cópia", aoTocar = trazer)
+        Linha("Salvar num arquivo", aoTocar = exportar)
+        Linha("Trazer de um arquivo", aoTocar = trazer)
     }
     val versao = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Texto("Streak $versao. O app ajuda a registrar e não substitui um profissional de educação física.", 13, cor = c.fraca, modifier = Modifier.padding(top = 16.dp))
@@ -132,12 +133,14 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
 private const val IGUAL = "Igual ao celular"
 private const val PERGUNTAS = 3
 
-/** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. */
+/** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. [entrar] recebe o que fazer se a conta não tem cópia. */
 @Composable
-fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, trazer: () -> Unit, terminar: () -> Unit) = Column(Modifier.fillMaxSize()) {
+fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, entrar: (semCopia: () -> Unit) -> Unit, trazer: () -> Unit, terminar: () -> Unit) = Column(Modifier.fillMaxSize()) {
     val c = LocalCores.current
-    var passo by rememberSaveable { mutableIntStateOf(0) }
-    BackHandler(passo > 0) { passo-- }
+    // Quem já entrou na conta não volta para a entrada.
+    val inicio = if (Nuvem.conta == null) 0 else 1
+    var passo by rememberSaveable { mutableIntStateOf(inicio) }
+    BackHandler(passo > inicio) { passo-- }
     val andou = animateFloatAsState(passo / PERGUNTAS.toFloat(), tween(220), label = "andou")
     Box(Modifier.weight(1f)) {
         AnimatedContent(passo, Modifier.fillMaxSize(), transitionSpec = { passagem(targetState > initialState) }, label = "pergunta") { n ->
@@ -162,8 +165,15 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, trazer: () -> Unit, terminar:
             Toque("Pular", Modifier.width(72.dp), terminar)
         }
     }
-    Botao(when (passo) { 0 -> "Começar"; PERGUNTAS -> "Pronto"; else -> "Continuar" }, Modifier.padding(horizontal = 24.dp).padding(bottom = if (passo == 0) 0.dp else 24.dp)) {
-        if (passo < PERGUNTAS) passo++ else terminar()
+    val lados = Modifier.padding(horizontal = 24.dp)
+    if (passo == 0 && Nuvem.ligada) {
+        val livre = !Nuvem.ocupada
+        Botao(if (livre) "Entrar com Google" else "Entrando…", lados, ativo = livre, antes = { Google() }) { entrar { passo = 1 } }
+        Toque("Continuar sem conta", lados.padding(bottom = 12.dp)) { if (livre) passo = 1 }
+    } else {
+        Botao(when (passo) { 0 -> "Começar"; PERGUNTAS -> "Pronto"; else -> "Continuar" }, lados.padding(bottom = if (passo == 0) 0.dp else 24.dp)) {
+            if (passo < PERGUNTAS) passo++ else terminar()
+        }
+        if (passo == 0) Toque("Já tenho uma cópia", lados.padding(bottom = 12.dp), trazer)
     }
-    if (passo == 0) Toque("Já tenho uma cópia", Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), trazer)
 }

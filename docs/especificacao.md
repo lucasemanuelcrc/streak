@@ -82,7 +82,7 @@ flowchart LR
 
 | Tela | O que mostra | O que dá para fazer |
 |---|---|---|
-| Entrada e recepção (uma vez) | A logo e, depois, uma pergunta por tela (seção 5) | Responder ou pular; na etapa 4, entrar com a conta |
+| Entrada e recepção (uma vez) | A logo e, depois, uma pergunta por tela (seção 5) | Entrar com Google ou continuar sem conta; responder ou pular |
 | Hoje, vazia | Convite para montar | Criar programa, treino livre |
 | Hoje | Treino do dia ou descanso, e a semana em sete pontos | Começar; em "Outro treino", trocar, treinar livre ou pular |
 | Treinos | Os treinos do programa em uso | Abrir um treino, criar outro, trocar de programa |
@@ -97,7 +97,7 @@ flowchart LR
 | Histórico | Semanas seguidas e calendário dos treinos | Abrir, corrigir, apagar, comparar períodos |
 | Seu corpo | O peso ou uma medida, com a linha e o que já foi anotado | Anotar, corrigir, apagar, trocar de medida |
 | Água | Quanto já bebeu, com o peso do prumo enchendo, a meta e a semana | Somar copo ou garrafa, desfazer, mudar a meta, ligar o lembrete |
-| Configurações | Perfil, treino, app e dados, em lista | Mudar o perfil, o descanso padrão e a aparência, pedir o esforço, pôr o treino do dia na tela inicial, salvar e trazer uma cópia; depois, conta, kg ou lb e apagar tudo |
+| Configurações | Perfil, treino, app e dados, em lista | Mudar o perfil, o descanso padrão e a aparência, pedir o esforço, pôr o treino do dia na tela inicial, a conta, salvar e trazer um arquivo; depois, kg ou lb e apagar tudo |
 
 **Mais adiante:** fotos do corpo e estimativa de carga máxima.
 
@@ -139,7 +139,9 @@ Telas  →  banco no aparelho (Room)  ⇄  sincronização  ⇄  Firebase (Auth 
 
 - O celular é a fonte principal; o app nunca espera a internet.
 - A nuvem guarda uma cópia por usuário, e cada um só acessa a sua.
-- Mudou no celular e na nuvem, vale a alteração mais recente de cada registro. Apagar marca como apagado, para a exclusão chegar aos outros aparelhos.
+- O celular guarda o que ele e a conta tinham em comum na última cópia. Comparando com ela, de cada registro vale o lado que mudou, e a exclusão chega aos outros aparelhos sem precisar de marca. Se os dois mudaram, vale o do celular que está salvando; o que um apagou e o outro mudou fica.
+- A cópia sobe com o app aberto: ao entrar, ao voltar e a cada mudança, com 5 segundos entre uma vez e outra. Sem internet, tenta de novo a cada 30 segundos.
+- É um documento por conta, compactado. O limite do Firestore é 1 MB.
 - No primeiro login, os dados do aparelho são unidos aos da conta, sem sobrescrever.
 - Fotos ficam só no aparelho.
 
@@ -166,7 +168,7 @@ Telas  →  banco no aparelho (Room)  ⇄  sincronização  ⇄  Firebase (Auth 
 | Perfil | objetivo, como se vê, altura, meta de água |
 | Água | quantidade, hora |
 
-Todo registro tem identificador próprio, data da última mudança e marca de apagado. Isso corrige um limite da versão atual, que liga o histórico ao exercício pelo nome.
+Todo registro tem identificador próprio.
 
 ### Se for para a Play Store
 
@@ -182,7 +184,7 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | 4. Conta | Login, sincronização, importar e exportar |
 | 5. Extras | Água, medidas, calculadoras, Health Connect |
 
-**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** A 0.5 refez as telas a partir dos desenhos, trocou a aba Você pela recepção e pelas configurações e trouxe a logo nova. A 0.6 trouxe o treino mais vivo, a contagem do descanso na tela bloqueada e a água, da etapa 5. A 0.7 trouxe 121 exercícios com desenho e passos, a cópia que vai e volta, anilhas, aquecimento, atalhos de montagem, esforço, anotação, peso e medidas, lembrete de água, modo escuro e o treino do dia na tela inicial. As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
+**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** A 0.5 refez as telas a partir dos desenhos, trocou a aba Você pela recepção e pelas configurações e trouxe a logo nova. A 0.6 trouxe o treino mais vivo, a contagem do descanso na tela bloqueada e a água, da etapa 5. A 0.7 trouxe 121 exercícios com desenho e passos, a cópia que vai e volta, anilhas, aquecimento, atalhos de montagem, esforço, anotação, peso e medidas, lembrete de água, modo escuro e o treino do dia na tela inicial. As séries e os bi-sets ficam dentro do registro do treino. A 0.8 trouxe a conta Google com a cópia na nuvem, da etapa 4.
 
 **Da seção 3, ainda não feito:** cadência.
 
@@ -211,7 +213,7 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | Conta e backup | Firebase |
 | Perfil | Na primeira abertura, curto e com botão de pular |
 | Telas | Minimalistas: uma tarefa por tela, com o resto a um toque. Desenho em imagem antes de programar |
-| Entrada | Login com Google quando a conta existir, com "Continuar sem conta" |
+| Entrada | Login com Google, com "Continuar sem conta" |
 | Logo | O S com a barra verde, no ícone e na primeira letra do nome |
 | Água | Página própria, sem encher a Hoje |
 | Aparência | Segue o celular, ou claro ou escuro por escolha; o treino é sempre escuro |

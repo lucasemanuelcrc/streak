@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Um documento por conta, que só ela lê, grava e apaga. Todo o resto fica fechado.
+    match /copias/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['dados', 'salvoEm'])
+        && request.resource.data.dados is bytes
+        && request.resource.data.salvoEm == request.time;
+    }
+  }
+}
