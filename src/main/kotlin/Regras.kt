@@ -53,7 +53,7 @@ enum class Divisao(val nome: String, val treinos: List<String>, val dias: List<L
     ABC2X("ABC 2×", listOf("A", "B", "C"), listOf(listOf(1, 4), listOf(2, 5), listOf(3, 6))),
     ABCD("ABCD", listOf("A", "B", "C", "D"), listOf(listOf(1), listOf(2), listOf(4), listOf(5))),
     ABCDE("ABCDE", listOf("A", "B", "C", "D", "E"), listOf(listOf(1), listOf(2), listOf(3), listOf(4), listOf(5))),
-    FULL("Full body", listOf("Full body"), listOf(listOf(1, 3, 5))),
+    FULL("Corpo todo", listOf("Corpo todo"), listOf(listOf(1, 3, 5))),
     PPL("Push, pull, legs", listOf("Push", "Pull", "Legs"), listOf(listOf(1, 4), listOf(2, 5), listOf(3, 6))),
     LIVRE("Livre", listOf("A"), listOf(emptyList())),
 }

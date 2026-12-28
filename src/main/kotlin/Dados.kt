@@ -62,6 +62,8 @@ data class Programa(
     val ativo: Boolean = false,
     val arquivado: Boolean = false,
     val pulados: List<LocalDate> = emptyList(),
+    /** Montado pela própria pessoa: o editor mostra o que costuma bastar. */
+    @ColumnInfo(defaultValue = "0") val aprendendo: Boolean = false,
 )
 
 @Entity
@@ -306,8 +308,8 @@ interface StreakDao {
 
 @Database(
     entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class, Copia::class],
-    version = 7,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    version = 8,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -391,7 +393,7 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
     )
 }
 
-private const val VERSAO = 8
+private const val VERSAO = 9
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
@@ -401,7 +403,7 @@ fun Estado.paraJson(): String = JSONObject().apply {
     put("medidas", array(medidas) { put("parte", it.parte.name); put("dia", it.dia.toString()); put("valor", it.valor) })
     put("agua", array(agua) { put("dia", it.dia.toString()); put("copos", JSONArray(it.copos)); put("meta", it.meta) })
     put("programas", array(programas) {
-        put("id", it.id); put("nome", it.nome); put("divisao", it.divisao.name); put("desde", it.desde.toString())
+        put("id", it.id); put("nome", it.nome); put("divisao", it.divisao.name); put("desde", it.desde.toString()); put("aprendendo", it.aprendendo)
         put("ativo", it.ativo); put("arquivado", it.arquivado); put("pulados", JSONArray(it.pulados.map { d -> d.toString() }))
     })
     put("treinos", array(treinos) {
@@ -424,7 +426,7 @@ fun estadoDe(json: String): Estado = JSONObject(json).run {
     Estado(
         programas = lista("programas").lista {
             val pulados = it.optJSONArray("pulados") ?: JSONArray()
-            Programa(it.getLong("id"), it.getString("nome"), Divisao.valueOf(it.getString("divisao")), it.dia("desde"), it.optBoolean("ativo"), it.optBoolean("arquivado"), List(pulados.length()) { i -> LocalDate.parse(pulados.getString(i)) })
+            Programa(it.getLong("id"), it.getString("nome"), Divisao.valueOf(it.getString("divisao")), it.dia("desde"), it.optBoolean("ativo"), it.optBoolean("arquivado"), List(pulados.length()) { i -> LocalDate.parse(pulados.getString(i)) }, it.optBoolean("aprendendo"))
         },
         treinos = lista("treinos").lista { Treino(it.getLong("id"), it.getLong("programa"), it.getString("nome"), it.getInt("ordem"), it.optInt("dias"), it.getJSONArray("itens").itens()) },
         sessoes = lista("sessoes").lista {

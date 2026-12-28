@@ -4,7 +4,7 @@ Proposta de como o app vai funcionar. Escrita em 27/12/2026 e atualizada em 28/1
 
 ## 1. Regras do produto
 
-1. **Começa vazio.** Nenhum treino pronto. Você monta tudo.
+1. **Nada entra sem a pessoa escolher.** Treino pronto por nível, visto antes de usar, ou montado por ela com o app ensinando.
 2. **Registrar uma série leva um toque.**
 3. **Funciona sem internet.** A conta é opcional e serve para backup e troca de aparelho.
 4. **Tudo interligado.** O que você faz numa tela atualiza as outras.

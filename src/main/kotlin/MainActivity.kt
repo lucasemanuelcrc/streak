@@ -272,11 +272,10 @@ class MainActivity : ComponentActivity() {
                                             voltar = { editando = false },
                                         )
                                         treino != null -> TelaTreino(tela.estado, treino, ::mudar, { comecar(treino) }, { editando = true }, { exercicioAberto = it }) { treinoAberto = null }
-                                        tela.onde == Onde.NOVO_PROGRAMA -> NovoPrograma({ pagina = null }) criar@{ divisao, nome ->
+                                        tela.onde == Onde.NOVO_PROGRAMA -> NovoPrograma(tela.estado, { pagina = null }) criar@{ divisao, nivel ->
                                             if (pagina != Onde.NOVO_PROGRAMA) return@criar
-                                            val p = Programa(novoId(), nome, divisao, LocalDate.now())
-                                            val vazios = divisao.treinos.mapIndexed { i, t -> Treino(novoId(), p.id, t, i, bits(divisao.dias[i])) }
-                                            mudar(estado.copy(programas = ativar(estado.programas + p, p.id, LocalDate.now()), treinos = estado.treinos + vazios))
+                                            val (p, novos) = montarPrograma(divisao, nivel, estado.perfil?.descanso ?: 90, LocalDate.now(), ::novoId)
+                                            mudar(estado.copy(programas = ativar(estado.programas + p, p.id, LocalDate.now()), treinos = estado.treinos + novos))
                                             pagina = null
                                             aba = 1
                                         }

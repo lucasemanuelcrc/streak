@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><style>
+@font-face{font-family:Sora;src:url(../../src/main/res/font/sora.ttf);font-weight:100 800}
+*{box-sizing:border-box;margin:0}body{font-family:Sora;background:#E9EDEA;color:#0B1410;padding:44px 50px 50px;width:max-content}
+h1{font-size:30px;font-weight:600;letter-spacing:-1px}h1+p{color:#56635C;font-size:16px;margin:6px 0 26px}
+.f{display:flex;gap:40px}.t{width:390px;height:844px;border-radius:46px;background:#FBFCFB;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 50px #0b141022;padding:54px 26px 30px}
+.leg{font-size:15px;font-weight:600;margin:16px 0 0 8px;width:390px}
+.v{font-size:22px;height:40px;color:#0B1410}.h{font-size:34px;line-height:1.1;font-weight:600;letter-spacing:-1.4px;margin:12px 0}.m{font-size:15px;color:#56635C;line-height:1.45}
+.o{border:1.5px solid #0b141018;border-radius:22px;padding:18px 22px;margin-top:12px;background:#fff}.o b{display:block;font-size:18px;font-weight:600;margin-bottom:4px}.o.s{border:2px solid #10C97F}
+.b{height:62px;border-radius:31px;background:#0B1410;color:#fff;font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
+.g{flex:1}.l{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid #0b141012;font-size:16px;gap:12px}.l span:last-child{color:#56635C;font-size:14px;white-space:nowrap}
+.ol{font-size:14px;color:#047A4E;margin-top:18px}.k{text-align:center;font-size:15px;color:#56635C;padding:18px 0 0}
+table{border-collapse:collapse;background:#fff;border-radius:20px;width:1250px;font-size:15px;line-height:1.55}td,th{text-align:left;vertical-align:top;padding:14px 18px;border-bottom:1px solid #0b141012}th{font-weight:600;color:#047A4E}td:first-child{font-weight:600;width:190px}td i{font-style:normal;font-weight:600;display:inline-block;min-width:22px}
+</style><body><script>
+const tela=(x,leg)=>`<div><div class="t">${x}</div><p class="leg">${leg}</p></div>`
+const volta='<div class="v">‹</div>'
+const op=(a,b,s)=>`<div class="o${s?' s':''}"><b>${a}</b><p class="m">${b}</p></div>`
+const l=(a,b)=>`<div class="l"><span>${a}</span><span>${b}</span></div>`
+const grupos={
+1:['Começar um programa','Primeiro a pessoa escolhe o caminho. Os treinos prontos podem ser mudados depois.',[
+ tela(`${volta}<p class="h">Como você quer começar?</p>${op('Treino pronto','Já vem com exercícios, séries e repetições.',1)}${op('Montar o meu','Você escolhe, e o app vai ensinando.')}<div class="g"></div><div class="b">Continuar</div>`,'1. Pronto ou montar'),
+ tela(`${volta}<p class="h">Há quanto tempo você treina?</p>${op('Estou começando','Menos de 6 meses.')}${op('Já treino','De 6 meses a 2 anos.',1)}${op('Treino há anos','Mais de 2 anos, com constância.')}<div class="g"></div><div class="b">Continuar</div>`,'2. Iniciante, intermediário ou avançado'),
+ tela(`${volta}<p class="h">Treinos para quem já treina</p>${op('ABCD','4 dias por semana · 5 a 6 exercícios',1)}${op('ABC','3 dias por semana · 6 a 7 exercícios')}${op('ABC 2×','6 dias por semana · cada músculo duas vezes')}<p class="m" style="margin-top:18px">O iniciante vê treinos mais curtos; o avançado, mais dias.</p>`,'3. Só os do seu nível')]],
+2:['Ver antes de usar, ou aprender montando','Nada entra sem a pessoa ver. Montando sozinha, o app mostra quanto falta de cada músculo.',[
+ tela(`${volta}<p class="h">ABCD</p><p class="m">3 séries de 8 a 12 repetições</p><p class="ol">segunda · A · Peito e tríceps</p>${l('Supino reto','3 × 8–12')}${l('Supino inclinado halter','3 × 8–12')}${l('Voador','3 × 10–12')}${l('Tríceps polia','3 × 10–12')}${l('Tríceps francês','3 × 10–12')}${l('B · Costas e bíceps','terça ›')}${l('C · Pernas','quinta ›')}${l('D · Ombros e abdômen','sexta ›')}<div class="g"></div><div class="b">Usar este treino</div>`,'4. O programa por dentro'),
+ tela(`${volta}<p class="h">Como dividir a semana?</p>${op('Corpo todo','Tudo no mesmo dia. 2 ou 3 dias. O melhor para começar.')}${op('AB','Parte de cima e pernas. 4 dias.')}${op('ABC','Empurrar, puxar e pernas. 3 ou 6 dias.',1)}${op('ABCD','Menos coisa por dia. 4 dias.')}<div class="g"></div><div class="b">Continuar</div>`,'5. Montar o meu: a divisão explicada'),
+ tela(`${volta}<p class="h">Peito, ombro e tríceps</p><div class="o s"><b>Dica</b><p class="m">Comece pelo exercício que usa mais músculos, como o supino. Deixe o tríceps para o fim.</p></div><p class="ol">o que costuma bastar</p>${l('Peito','1 de 3 ●○○')}${l('Ombros','0 de 2 ○○')}${l('Tríceps','0 de 2 ○○')}<p class="ol">no treino</p>${l('Supino reto','3 × 8–12')}<div class="g"></div><div class="b">Adicionar exercício</div><p class="k">Terminar assim mesmo</p>`,'6. Montar o meu: o app vai ensinando')]],
+}
+const t=(n,linhas)=>`<tr><td>${n}</td><td>${linhas}</td></tr>`
+const d=(a,b)=>`<div><i>${a}</i> ${b}</div>`
+const tabela=`<h1>Os treinos prontos</h1><p>Proposta minha, com os exercícios que o app já tem.</p><table>
+<tr><th>Iniciante</th><th>2 a 3 séries de 10 a 12</th></tr>
+${t('Corpo todo<br>3 dias',d('','Leg press, Supino máquina, Puxada frente, Desenvolvimento máquina, Mesa flexora, Abdominal'))}
+${t('AB<br>4 dias',d('A','Supino máquina, Puxada frente, Desenvolvimento máquina, Rosca direta halter, Tríceps polia')+d('B','Leg press, Cadeira extensora, Mesa flexora, Panturrilha em pé, Prancha'))}
+<tr><th>Intermediário</th><th>3 séries de 8 a 12</th></tr>
+${t('ABC<br>3 dias (ou 6, no 2×)',d('A','Supino reto, Supino inclinado halter, Crucifixo, Desenvolvimento, Elevação lateral, Tríceps polia, Tríceps testa')+d('B','Puxada frente, Remada curvada, Remada baixa, Face pull, Rosca direta, Rosca martelo')+d('C','Agachamento livre, Leg press, Cadeira extensora, Stiff, Mesa flexora, Panturrilha em pé, Abdominal infra'))}
+${t('ABCD<br>4 dias',d('A','Supino reto, Supino inclinado halter, Voador, Tríceps polia, Tríceps francês')+d('B','Puxada frente, Remada curvada, Remada unilateral, Rosca direta, Rosca martelo')+d('C','Agachamento livre, Leg press, Cadeira extensora, Mesa flexora, Panturrilha em pé')+d('D','Desenvolvimento, Elevação lateral, Crucifixo inverso, Encolhimento, Abdominal na polia, Prancha'))}
+<tr><th>Avançado</th><th>3 a 4 séries de 6 a 12</th></tr>
+${t('Push, pull, legs<br>6 dias',d('Push','Supino reto, Supino inclinado halter, Desenvolvimento com barra, Elevação lateral, Crossover, Tríceps testa, Tríceps corda')+d('Pull','Barra fixa, Remada curvada, Puxada triângulo, Face pull, Encolhimento, Rosca direta, Rosca martelo')+d('Legs','Agachamento livre, Stiff, Leg press, Cadeira extensora, Mesa flexora, Panturrilha em pé, Abdominal na polia'))}
+${t('ABCDE<br>5 dias',d('A','Supino reto, Supino inclinado barra, Supino declinado, Crucifixo inclinado, Crossover, Paralelas')+d('B','Barra fixa, Remada curvada, Puxada triângulo, Remada cavalinho, Pulldown, Extensão lombar')+d('C','Agachamento livre, Agachamento hack, Leg press, Cadeira extensora, Stiff, Mesa flexora, Panturrilha em pé')+d('D','Desenvolvimento com barra, Elevação lateral, Elevação lateral na polia, Crucifixo inverso, Encolhimento com barra')+d('E','Rosca direta, Rosca Scott, Rosca martelo, Tríceps testa, Tríceps corda, Tríceps banco'))}
+</table>`
+const n=location.hash.slice(1)||'1'
+document.body.innerHTML+= n==='3'?tabela:`<h1>${grupos[n][0]}</h1><p>${grupos[n][1]}</p><div class="f">${grupos[n][2].join('')}</div>`
+</script>

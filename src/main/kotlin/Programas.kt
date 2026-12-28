@@ -1,5 +1,7 @@
 package app.streak
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -119,23 +121,64 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
     }
 }
 
+/** Pronto ou montando: uma pergunta por tela. Nada entra sem a pessoa ver. */
 @Composable
-fun NovoPrograma(voltar: () -> Unit, criar: (Divisao, String) -> Unit) = Pagina {
+fun NovoPrograma(e: Estado, voltar: () -> Unit, criar: (Divisao, Nivel?) -> Unit) = Column(Modifier.fillMaxSize()) {
+    // 0 caminho, 1 nível, 2 treinos do nível, 3 o programa por dentro, 4 montar o meu.
+    var passo by rememberSaveable { mutableIntStateOf(0) }
+    var pronto by rememberSaveable { mutableStateOf(true) }
+    var nivel by rememberSaveable { mutableStateOf(Nivel.INICIANTE) }
     var divisao by rememberSaveable { mutableStateOf(Divisao.ABC) }
-    var nome by rememberSaveable { mutableStateOf("") }
-    Cabecalho("Novo programa", voltar)
-    Texto("Como você divide a semana? Os treinos nascem vazios e os dias são só uma sugestão.", cor = LocalCores.current.fraca)
-    Fileira { Divisao.entries.forEach { Pilula(it.nome, marcada = it == divisao) { divisao = it } } }
-    Cartao {
-        divisao.treinos.forEachIndexed { i, treino ->
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Texto(treino, peso = FontWeight.SemiBold)
-                Etiqueta(divisao.dias[i].joinToString { nomeDoDia(it) }.ifEmpty { "você escolhe os dias" })
+    var aberto by rememberSaveable { mutableIntStateOf(0) }
+    fun antes() { passo = if (passo == 4) 0 else passo - 1 }
+    BackHandler(passo > 0) { antes() }
+
+    Box(Modifier.weight(1f)) {
+        key(passo) {
+            Pagina {
+                Cabecalho("Novo programa", { if (passo == 0) voltar() else antes() })
+                Texto(
+                    when (passo) { 0 -> "Como você quer começar?"; 1 -> "Há quanto tempo você treina?"; 2 -> nivel.titulo; 3 -> divisao.nome; else -> "Como dividir a semana?" },
+                    28, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp),
+                )
+                when (passo) {
+                    0 -> {
+                        Opcao("Treino pronto", pronto, "Já vem com exercícios, séries e repetições.") { pronto = true }
+                        Opcao("Montar o meu", !pronto, "Você escolhe, e o app vai ensinando.") { pronto = false }
+                    }
+                    1 -> Nivel.entries.forEach { Opcao(it.nome, it == nivel, it.tempo) { nivel = it } }
+                    2 -> nivel.divisoes.forEach { d ->
+                        val tamanhos = PRONTOS.getValue(d).map { it.size }
+                        val quantos = if (tamanhos.min() == tamanhos.max()) "${tamanhos.min()}" else "${tamanhos.min()} a ${tamanhos.max()}"
+                        Opcao(d.nome, false, "${d.dias.flatten().size} dias por semana · $quantos exercícios") { divisao = d; aberto = 0; passo = 3 }
+                    }
+                    3 -> {
+                        val (_, treinos) = montarPrograma(divisao, nivel, e.perfil?.descanso ?: 90, LocalDate.now()) { 0 }
+                        Column {
+                            treinos.forEachIndexed { i, t ->
+                                val dia = divisao.dias[i].joinToString { nomeDoDia(it) }
+                                val titulo = if (treinos.size == 1) t.nome else "${t.letra()} · ${t.titulo(e.catalogo)}"
+                                if (i == aberto) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Etiqueta("$dia · $titulo")
+                                    t.itens.forEach { Linha(e.nomeDe(it.exercicio), "${it.principais} × ${it.faixa()}", seta = false) {} }
+                                } else Linha(titulo, dia) { aberto = i }
+                            }
+                        }
+                    }
+                    else -> Divisao.entries.sortedBy { it != Divisao.FULL }.forEach { Opcao(it.nome, it == divisao, it.explica()) { divisao = it } }
+                }
             }
         }
     }
-    Campo(nome, "Nome do programa (opcional)") { nome = it }
-    Botao("Criar programa") { criar(divisao, nome.trim().ifEmpty { "Meu ${divisao.nome}" }) }
+    if (passo != 2) Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
+        when (passo) {
+            0 -> Botao("Continuar") { passo = if (pronto) 1 else 4 }
+            1 -> Botao("Continuar") { passo = 2 }
+            3 -> Botao("Usar este treino") { criar(divisao, nivel) }
+            else -> Botao("Continuar") { criar(divisao, null) }
+        }
+    }
 }
 
 @Composable
@@ -245,7 +288,8 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exerci
     var itens by remember { mutableStateOf(conversor.paraItens(guardado.value)) }
     LaunchedEffect(itens) { guardado.value = conversor.deItens(itens) }
     // Treino ainda vazio: vai direto escolher os exercícios.
-    var buscando by rememberSaveable { mutableStateOf(original.itens.isEmpty()) }
+    val alvo = remember { e.programas.find { it.id == original.programa }?.let { if (it.aprendendo) it.divisao.costumaBastar(original.ordem) else null }.orEmpty() }
+    var buscando by rememberSaveable { mutableStateOf(original.itens.isEmpty() && alvo.isEmpty()) }
     var saindo by remember { mutableStateOf(false) }
     var vendo by remember { mutableStateOf<String?>(null) }
     var tipoDe by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -261,6 +305,21 @@ fun Editor(e: Estado, original: Treino, salvar: (Treino) -> Unit, criar: (Exerci
         Cabecalho("Editar treino", { if (mudou) saindo = true else voltar() })
         if (saindo) Confirmar("Sair sem salvar o que você mudou?", "Sair", { saindo = false }, voltar)
         Campo(nome, "Nome do treino") { nome = it }
+        // shortcut: o guia só some com o treino completo; se pedirem para dispensar antes, um botão que desliga Programa.aprendendo.
+        val tem = itens.mapNotNull { e.exercicio(it.exercicio)?.musculo }.groupingBy { it }.eachCount()
+        if (alvo.any { (m, n) -> (tem[m] ?: 0) < n }) {
+            Cartao(destaque = true) {
+                Texto("Dica", 16, FontWeight.SemiBold)
+                Texto(dica(alvo), 14, cor = LocalCores.current.fraca)
+            }
+            Etiqueta("o que costuma bastar")
+            alvo.forEach { (m, n) ->
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Texto(m.nome, 16)
+                    Texto("${tem[m] ?: 0} de $n", 14, cor = LocalCores.current.fraca)
+                }
+            }
+        }
         itens.forEachIndexed { i, item ->
             fun trocar(n: Item) { itens = itens.mapIndexed { j, x -> if (j == i) n else x } }
             val bloco = blocos(itens).first { item in it }

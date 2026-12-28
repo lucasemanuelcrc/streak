@@ -139,7 +139,7 @@ fun Linha(rotulo: String, valor: String = "", detalhe: String = "", seta: Boolea
 
 /** Uma resposta entre várias; a marcada ganha a borda verde e o certo. */
 @Composable
-fun Opcao(texto: String, marcada: Boolean, aoTocar: () -> Unit) {
+fun Opcao(texto: String, marcada: Boolean, detalhe: String = "", aoTocar: () -> Unit) {
     val c = LocalCores.current
     val forma = RoundedCornerShape(20.dp)
     Row(
@@ -147,7 +147,10 @@ fun Opcao(texto: String, marcada: Boolean, aoTocar: () -> Unit) {
             .clip(forma).selectable(marcada, role = Role.RadioButton, onClick = aoTocar).padding(horizontal = 22.dp, vertical = 10.dp),
         Arrangement.SpaceBetween, Alignment.CenterVertically,
     ) {
-        Texto(texto, 17, if (marcada) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Texto(texto, 17, if (marcada) FontWeight.SemiBold else FontWeight.Normal)
+            if (detalhe.isNotEmpty()) Texto(detalhe, 14, cor = c.fraca)
+        }
         if (marcada) Image(painterResource(R.drawable.certo), null, colorFilter = ColorFilter.tint(c.verde))
     }
 }
