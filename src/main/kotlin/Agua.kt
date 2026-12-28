@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import java.time.LocalDate
 
-private fun litros(ml: Int) = "${num(ml / 1000.0)} L"
+fun litros(ml: Int) = "${num(ml / 1000.0)} L"
 
 /** O peso do prumo enche conforme você bebe. */
 @Composable
@@ -76,6 +76,15 @@ fun TelaAgua(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaChe
             } + " Se você tem problema de rim ou de coração, siga o seu médico.",
             13, cor = c.fraca, modifier = Modifier.padding(vertical = 14.dp),
         )
+        val lembrete = e.perfil?.lembrete ?: 0
+        val faltando = avisoFaltando(exata = false)
+        fun lembrar(horas: Int) = mudar(e.copy(perfil = (e.perfil ?: Perfil()).copy(lembrete = horas)))
+        Passo("Lembrar de beber", when (lembrete) { 0 -> "Não"; 1 -> "A cada hora"; else -> "A cada $lembrete h" }, { lembrar((lembrete - 1).coerceAtLeast(0)) }) {
+            if (lembrete == 0) faltando?.second?.invoke()
+            lembrar(if (lembrete == 0) 2 else (lembrete + 1).coerceAtMost(4))
+        }
+        Texto("Das 9h às 21h, e só até você bater a meta.", 13, cor = c.fraca, modifier = Modifier.padding(vertical = 14.dp))
+        if (lembrete > 0 && faltando != null) Linha("Permitir os avisos", aoTocar = faltando.second)
         if (propria != null) Linha("Voltar para a estimativa", seta = false) { escolher { trocar(null) } }
     }
 }

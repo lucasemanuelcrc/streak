@@ -55,6 +55,7 @@ private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrange
 @Composable
 fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, trazer: () -> Unit, voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
+    val context = LocalContext.current
     var aberta by rememberSaveable { mutableStateOf("") }
     Cabecalho("Configurações", voltar)
 
@@ -67,14 +68,22 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
     }
     Spacer(Modifier.height(16.dp))
     Etiqueta("treino")
-    Linha("Descanso padrão", tempo(p.descanso)) { aberta = "descanso" }
+    Column {
+        Linha("Descanso padrão", tempo(p.descanso)) { aberta = "descanso" }
+        Linha("Perguntar quantas repetições sobraram", if (p.esforco) "Sim" else "Não", seta = false) { mudar(p.copy(esforco = !p.esforco)) }
+    }
+    Spacer(Modifier.height(16.dp))
+    Etiqueta("app")
+    Column {
+        Linha("Aparência", p.tema?.nome ?: IGUAL) { aberta = "tema" }
+        remember { Atalho.pedir(context) }?.let { Linha("Pôr o treino do dia na tela inicial", seta = false, aoTocar = it) }
+    }
     Spacer(Modifier.height(16.dp))
     Etiqueta("dados")
     Column {
         Linha("Salvar uma cópia", aoTocar = exportar)
         Linha("Trazer de uma cópia", aoTocar = trazer)
     }
-    val context = LocalContext.current
     val versao = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Texto("Streak $versao. O app ajuda a registrar e não substitui um profissional de educação física.", 13, cor = c.fraca, modifier = Modifier.padding(top = 16.dp))
 
@@ -106,6 +115,11 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
             },
             confirmButton = { TextButton(fechar) { Texto("Pronto", cor = c.verde) } },
         )
+        "tema" -> Folha(fechar) { escolher ->
+            titulo("Aparência")
+            (listOf(null) + Tema.entries).forEach { Linha(it?.nome ?: IGUAL, seta = false, marcada = it == p.tema) { escolher { mudar(p.copy(tema = it)) } } }
+            nota("O treino é sempre escuro.")
+        }
         "descanso" -> Folha(fechar) {
             titulo("Descanso padrão")
             fun descansar(s: Int) = mudar(p.copy(descanso = s.coerceIn(0, DESCANSO_MAX)))
@@ -115,6 +129,7 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
     }
 }
 
+private const val IGUAL = "Igual ao celular"
 private const val PERGUNTAS = 3
 
 /** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. */
@@ -130,7 +145,7 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, trazer: () -> Unit, terminar:
                 Rolavel {
                     Prumo(altura * 0.32f, altura * 0.2f, Modifier.fillMaxWidth())
                     Column(Modifier.fillMaxWidth().padding(vertical = altura * 0.06f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(painterResource(R.drawable.nome), "Streak", Modifier.padding(top = 10.dp, bottom = 12.dp))
+                        Nome(Modifier.padding(top = 10.dp, bottom = 12.dp))
                         Texto("Treino no prumo.", 16, cor = c.fraca)
                     }
                 }

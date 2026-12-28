@@ -1,6 +1,9 @@
 package app.streak
 
+import android.app.UiModeManager
+import android.content.Intent
 import android.graphics.Color.TRANSPARENT
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,13 +16,11 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -41,7 +43,7 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
@@ -69,12 +71,13 @@ private suspend fun PointerInputScope.semToque() = awaitPointerEventScope {
 
 /** A barra de baixo, com a linha verde que desliza até a aba escolhida. */
 @Composable
-private fun Barra(aba: Int, trocar: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().background(CLARO.cartao)) {
+private fun Barra(aba: Int, trocar: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().background(LocalCores.current.cartao)) {
+    val c = LocalCores.current
     val largura = maxWidth / ABAS.size
     val x by animateDpAsState(largura * aba, tween(220, easing = PRONTO), label = "linha")
     Row {
         ABAS.forEachIndexed { i, nome ->
-            val letra by animateColorAsState(if (i == aba) CLARO.tinta else CLARO.fraca, tween(120), label = "letra")
+            val letra by animateColorAsState(if (i == aba) c.tinta else c.fraca, tween(120), label = "letra")
             Box(Modifier.weight(1f).selectable(i == aba, role = Role.Tab) { trocar(i) }, Alignment.Center) {
                 Texto(nome, 13, if (i == aba) FontWeight.SemiBold else FontWeight.Normal, letra, Modifier.padding(vertical = 15.dp))
             }
@@ -85,16 +88,24 @@ private fun Barra(aba: Int, trocar: (Int) -> Unit) = BoxWithConstraints(Modifier
 
 class MainActivity : ComponentActivity() {
     private var estado by mutableStateOf(Estado())
+    private var querAgua by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val cofre = Cofre(this)
         estado = cofre.ler()
+        if (savedInstanceState == null) querAgua = intent.getBooleanExtra(AGUA, false)
+        estado.perfil?.lembrete?.let { if (it > 0) Aviso.lembrar(this, it) }
+        Atalho.desenhar(this, estado)
         fun mudar(novo: Estado) {
             cofre.gravar(estado, novo)
             val ate = novo.andamento?.descansoAte ?: 0
             if (ate != (estado.andamento?.descansoAte ?: 0)) Aviso.agendar(this, ate)
+            val lembrete = novo.perfil?.lembrete ?: 0
+            if (lembrete != (estado.perfil?.lembrete ?: 0)) Aviso.lembrar(this, lembrete)
+            val doDia = novo.programas !== estado.programas || novo.treinos !== estado.treinos || novo.sessoes !== estado.sessoes
             estado = novo
+            if (doDia) Atalho.desenhar(this, novo)
         }
 
         setContent {
@@ -115,8 +126,16 @@ class MainActivity : ComponentActivity() {
             val feito = estado.sessoes.find { it.id == resumoDe }
             val treino = estado.treinos.find { it.id == treinoAberto }
             val treinando = andamento != null
-            LaunchedEffect(treinando) {
-                val barras = if (treinando) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
+            val tema = estado.perfil?.tema
+            val escuro = tema?.let { it == Tema.ESCURO } ?: isSystemInDarkTheme()
+            // O Android guarda a escolha e abre o app já na cor certa.
+            LaunchedEffect(tema) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) getSystemService(UiModeManager::class.java)
+                    .setApplicationNightMode(when (tema) { null -> UiModeManager.MODE_NIGHT_AUTO; Tema.CLARO -> UiModeManager.MODE_NIGHT_NO; Tema.ESCURO -> UiModeManager.MODE_NIGHT_YES })
+            }
+            // Também quando o celular muda de tema: nessa hora o Android volta a cor antiga dos ícones do alto.
+            LaunchedEffect(treinando || escuro, LocalConfiguration.current.uiMode) {
+                val barras = if (treinando || escuro) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
                 enableEdgeToEdge(barras, barras)
             }
 
@@ -143,7 +162,7 @@ class MainActivity : ComponentActivity() {
             // Qualquer tipo: cada app de arquivos dá um nome diferente para o JSON.
             val trazer = { escolher.launch(arrayOf("*/*")) }
 
-            fun mudarPerfil(p: Perfil) = mudar(estado.copy(perfil = p))
+            fun mudarPerfil(p: Perfil) = mudar(estado.comPerfil(p, LocalDate.now()))
             val detalhe: @Composable (String, () -> Unit) -> Unit = { id, voltar -> TelaExercicio(estado, id, ::mudar, voltar) }
 
             val aberta = when {
@@ -156,12 +175,14 @@ class MainActivity : ComponentActivity() {
                 // coerce: até a 0.4 havia uma quarta aba, que o Android pode ter guardado.
                 else -> pagina ?: Onde.entries[Onde.HOJE.ordinal + aba.coerceAtMost(ABAS.lastIndex)]
             }
+            // Com um treino ou um editor aberto, o lembrete não tira você de lá.
+            LaunchedEffect(querAgua) { if (querAgua && aberta in NAS_ABAS) pagina = Onde.AGUA; querAgua = false }
             val agora = Tela(aberta, estado, andamento, feito, treino, sessao, exercicioAberto, itensFeitos)
             val guardado = rememberSaveableStateHolder()
             // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
-            val fundo = animateColorAsState(if (treinando) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo") // o treino é escuro, para a academia
+            val fundo = animateColorAsState(if (treinando || escuro) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo") // o treino é sempre escuro, para a academia
 
-            Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding()) {
+            ComCores(escuro) { Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding()) {
                 AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState) }, label = "tela") { onde ->
                     // A tela que está saindo fica como estava e não aceita toque, para um toque duplo não repetir a ação.
                     val foto = remember { arrayOf(agora) }
@@ -173,13 +194,9 @@ class MainActivity : ComponentActivity() {
                     val treino = tela.treino
                     val sessao = tela.sessao
                     val exercicio = tela.exercicio
-                    val escura = andamento != null
-                    val cores = if (escura) ESCURO else CLARO
-                    val tema = if (escura) darkColorScheme(primary = LASER, surfaceContainerHigh = cores.cartao) else lightColorScheme(primary = cores.verde, surfaceContainerHigh = cores.cartao)
                     // key: voltar e abrir outro item antes de a animação acabar não reaproveita os campos do anterior.
                     key(andamento?.inicio, feito?.id, treino?.id, sessao?.id, exercicio) {
-                        CompositionLocalProvider(LocalCores provides cores) {
-                            MaterialTheme(tema) {
+                        ComCores(escuro || andamento != null) {
                                 Box(if (saindo) Modifier.pointerInput(Unit) { semToque() } else Modifier) {
                                     when {
                                         tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil, trazer) {
@@ -241,13 +258,14 @@ class MainActivity : ComponentActivity() {
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
                                         tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, exportar, trazer) { pagina = null }
                                         tela.onde == Onde.AGUA -> TelaAgua(tela.estado, ::mudar) { pagina = null }
+                                        tela.onde == Onde.CORPO -> TelaCorpo(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
                                         tela.onde == Onde.PERIODOS -> Periodos(tela.estado) { pagina = Onde.HISTORICO }
                                         // Estas guardam a rolagem e as escolhas para quando você volta de um detalhe.
                                         else -> guardado.SaveableStateProvider(tela.onde.name) {
                                             when (tela.onde) {
                                                 Onde.HISTORICO -> Historico(tela.estado, mes, { mes = it }, { sessaoAberta = it.id }, { pagina = Onde.PERIODOS }) { pagina = null }
-                                                Onde.EVOLUCAO -> Evolucao(tela.estado, { exercicioAberto = it }, { pagina = Onde.HISTORICO }) { pagina = Onde.MUSCULOS }
+                                                Onde.EVOLUCAO -> Evolucao(tela.estado, { exercicioAberto = it }, { pagina = Onde.HISTORICO }, { pagina = Onde.MUSCULOS }) { pagina = Onde.CORPO }
                                                 Onde.TREINOS -> Treinos(tela.estado, { treinoAberto = it.id }, { pagina = Onde.NOVO_PROGRAMA }, { pagina = Onde.PROGRAMA }, ::mudar)
                                                 else -> Hoje(
                                                     tela.estado, ::comecar,
@@ -262,28 +280,29 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
                 achado?.let { a ->
-                    MaterialTheme(lightColorScheme(primary = CLARO.verde, surfaceContainerHigh = CLARO.cartao)) {
                         val dias = a.sessoes.map { it.dia }.distinct().size
                         Confirmar("Achei ${quantos(a.treinos.size, "treino", "treinos")} e ${quantos(dias, "dia", "dias")} de histórico. Nada do que já está aqui será apagado.", "Trazer", { achado = null }) {
                             val junto = estado.trazer(a)
                             mudar(junto.copy(perfil = junto.perfil ?: Perfil()))
                             chegando = false
                         }
-                    }
                 }
-                if (recado.isNotEmpty()) MaterialTheme(lightColorScheme(primary = CLARO.verde, surfaceContainerHigh = CLARO.cartao)) {
-                    AlertDialog({ recado = "" }, text = { Texto(recado) }, confirmButton = { TextButton({ recado = "" }) { Texto("OK", cor = CLARO.verde) } })
-                }
+                if (recado.isNotEmpty())
+                    AlertDialog({ recado = "" }, text = { Texto(recado) }, confirmButton = { TextButton({ recado = "" }) { Texto("OK", cor = LocalCores.current.verde) } })
                 AnimatedVisibility(aberta in NAS_ABAS, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(100))) {
                     Barra(aba.coerceAtMost(ABAS.lastIndex)) { if (aberta in NAS_ABAS) aba = it }
                 }
-            }
+            } }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        querAgua = intent.getBooleanExtra(AGUA, false)
     }
 
     // Resume e pause: ao sair do app, o Android pode levar 10 segundos para chamar o stop.

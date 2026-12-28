@@ -3,6 +3,7 @@ package app.streak
 import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
@@ -34,8 +35,8 @@ enum class Objetivo(val nome: String, val min: Int, val max: Int) {
 
 enum class Tema(val nome: String) { CLARO("Claro"), ESCURO("Escuro") }
 
-enum class Parte(val nome: String, val unidade: String = "cm") {
-    PESO("Peso", "kg"), CINTURA("Cintura"), PEITO("Peito"), BRACO("Braço"), QUADRIL("Quadril"), COXA("Coxa"), PANTURRILHA("Panturrilha")
+enum class Parte(val nome: String, val unidade: String = "cm", val faixa: ClosedFloatingPointRange<Double> = 10.0..300.0) {
+    PESO("Peso", "kg", 20.0..400.0), CINTURA("Cintura"), PEITO("Peito"), BRACO("Braço"), QUADRIL("Quadril"), COXA("Coxa"), PANTURRILHA("Panturrilha")
 }
 
 enum class Corpo(val nome: String, val dica: String) {
@@ -213,6 +214,12 @@ const val COPO = 250
 fun metaDeAgua(p: Perfil?, treina: Boolean): Int =
     p?.agua ?: ((p?.peso?.let { (it * 35 / 50).roundToInt() * 50 } ?: 2000) + if (treina) 500 else 0)
 
+/** Os lembretes de água vão das 9h às 21h. Este é o próximo depois de [agora], a cada [horas] horas. */
+fun proximoLembrete(agora: LocalDateTime, horas: Int): LocalDateTime {
+    val doDia = (9..21 step horas).map { agora.toLocalDate().atTime(it, 0) }
+    return doDia.firstOrNull { it > agora } ?: doDia.first().plusDays(1)
+}
+
 fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
 
 /** De quanto em quanto a carga pode subir num exercício. */
@@ -271,7 +278,11 @@ data class Sugestao(val kg: Double, val reps: Int, val porque: String)
 
 fun quantos(n: Int, um: String, varios: String) = "$n " + if (n == 1) um else varios
 
-fun num(v: Double): String = if (v % 1 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')
+/** Até duas casas, e só as que precisa. */
+fun num(valor: Double): String {
+    val v = Math.round(valor * 100) / 100.0
+    return if (v % 1 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')
+}
 
 fun Item.faixa() = if (min == max) "$min" else "$min–$max"
 
@@ -320,11 +331,11 @@ fun minutos(itens: List<Item>): Int {
 
 /** O que a linha do exercício diz, em uma frase. */
 fun frase(pontos: List<Pair<LocalDate, Double>>, unidade: String): String {
-    if (pontos.size < 2) return "Faça de novo para ver a sua linha"
+    if (pontos.size < 2) return "A linha aparece na próxima vez"
     val semanas = maxOf(1, Math.round(ChronoUnit.DAYS.between(pontos.first().first, pontos.last().first) / 7f))
     val tempo = if (semanas == 1) "1 semana" else "$semanas semanas"
     val mudou = pontos.last().second - pontos.first().second
-    val quanto = num(kotlin.math.abs(mudou)) + " " + if (unidade != "kg" && kotlin.math.abs(mudou) == 1.0) "repetição" else unidade
+    val quanto = num(kotlin.math.abs(mudou)) + " " + if (unidade == "repetições" && kotlin.math.abs(mudou) == 1.0) "repetição" else unidade
     return when { mudou > 0 -> "Subiu $quanto em $tempo"; mudou < 0 -> "Desceu $quanto em $tempo"; else -> "Igual há $tempo" }
 }
 

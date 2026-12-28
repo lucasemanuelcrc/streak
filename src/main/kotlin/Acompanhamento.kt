@@ -111,12 +111,12 @@ private fun Barras(semanas: List<Pair<LocalDate, Double>>) {
 
 /** Uma pergunta só: estou subindo? */
 @Composable
-fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos: () -> Unit) = PaginaCheia {
+fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos: () -> Unit, corpo: () -> Unit) = PaginaCheia {
     val c = LocalCores.current
     var escolhido by rememberSaveable { mutableStateOf("") }
     var trocando by remember { mutableStateOf(false) }
     if (e.sessoes.isEmpty()) {
-        Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { Titulo("Evolução"); Texto("Termine um treino para ver a sua linha.", 16, cor = c.fraca) }
+        Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { Titulo("Evolução"); Texto("Termine um treino para ver a sua linha.", 16, cor = c.fraca); Linha("Seu corpo", aoTocar = corpo) }
         return@PaginaCheia
     }
     // Do feito há menos tempo para o mais antigo. Começa no que você mais fez, que é o que tem mais linha para mostrar.
@@ -137,6 +137,7 @@ fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos
             if (id != null) Linha("Recorde", remember(e.sessoes, id) { melhor(vezes(e.sessoes, id).flatMap { it.second }) }?.texto().orEmpty()) { abrir(id) }
             Linha("Histórico", aoTocar = historico)
             Linha("Músculos da semana", aoTocar = musculos)
+            Linha("Seu corpo", e.medidas.lastOrNull { it.parte == Parte.PESO }?.let { "${num(it.valor)} kg" }.orEmpty(), aoTocar = corpo)
         }
     }
     if (trocando) Folha({ trocando = false }) { escolher ->

@@ -19,8 +19,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +57,16 @@ val ESCURO = Cores(Color(0xFF0B1410), Color.White, Color(0xFFA9B5AE), Color(0xFF
 val LASER = Color(0xFF10C97F)
 
 val LocalCores = staticCompositionLocalOf { CLARO }
+
+// Prontas de uma vez: um esquema novo a cada mudança refaria a tela inteira.
+private val MATERIAL_CLARO = lightColorScheme(primary = CLARO.verde, surfaceContainerHigh = CLARO.cartao)
+private val MATERIAL_ESCURO = darkColorScheme(primary = LASER, surfaceContainerHigh = ESCURO.cartao)
+
+/** As cores do app e as do Material, que valem nos diálogos e nos campos. */
+@Composable
+fun ComCores(escuro: Boolean, conteudo: @Composable () -> Unit) = CompositionLocalProvider(LocalCores provides if (escuro) ESCURO else CLARO) {
+    MaterialTheme(if (escuro) MATERIAL_ESCURO else MATERIAL_CLARO, content = conteudo)
+}
 
 /** Sora, a fonte da Prumo: um arquivo só, com o peso ajustado por variação. */
 @OptIn(ExperimentalTextApi::class)

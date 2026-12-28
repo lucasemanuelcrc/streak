@@ -18,18 +18,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.concurrent.thread
 
 private const val CANAL = "descanso"
 private const val CANAL_CONTAGEM = "descanso-contagem"
+private const val CANAL_AGUA = "agua"
 
-/** Mostra o descanso e avisa quando ele acaba, enquanto o app não está na tela. */
+/** Pede ao app que abra direto na água. */
+const val AGUA = "agua"
+
+/** O descanso, enquanto o app não está na tela, e o lembrete da água. */
 object Aviso {
     var appVisivel = false
 
     private fun alarmes(c: Context) = c.getSystemService(AlarmManager::class.java)
     fun notificacoes(c: Context): NotificationManager = c.getSystemService(NotificationManager::class.java)
     fun naHoraExata(c: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes(c).canScheduleExactAlarms()
-    fun limpar(c: Context) = notificacoes(c).run { cancel(1); cancel(2) }
+    fun limpar(c: Context) = notificacoes(c).run { cancel(1); cancel(2); cancel(3) }
     fun abrir(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_IMMUTABLE)
 
     /** A contagem até [ate] numa notificação sem som, que também aparece na tela bloqueada. Quem conta é o Android. */
@@ -47,14 +55,47 @@ object Aviso {
         n.notify(2, b.build())
     }
 
+    /** Agenda o próximo lembrete de água, no lugar do que estava agendado. */
+    fun lembrar(c: Context, horas: Int) {
+        marcar(c, HoraDaAgua::class.java, if (horas > 0) proximoLembrete(LocalDateTime.now(), horas).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else 0)
+    }
+
     /** Agenda para [ate], no lugar do que estava agendado; 0 só cancela. */
-    fun agendar(c: Context, ate: Long) {
-        val toque = PendingIntent.getBroadcast(c, 0, Intent(c, FimDoDescanso::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    fun agendar(c: Context, ate: Long) = marcar(c, FimDoDescanso::class.java, ate)
+
+    private fun marcar(c: Context, quem: Class<out BroadcastReceiver>, ate: Long) {
+        val toque = PendingIntent.getBroadcast(c, 0, Intent(c, quem), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         alarmes(c).cancel(toque)
         if (ate <= System.currentTimeMillis()) return
         // Sem a permissão de hora exata o Android ainda avisa, mas pode atrasar.
         if (naHoraExata(c)) alarmes(c).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ate, toque)
         else alarmes(c).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ate, toque)
+    }
+}
+
+/** Lembra da água enquanto falta para a meta e agenda o próximo lembrete. O Android também chama ao ligar o celular, que esquece o que estava agendado. */
+class HoraDaAgua : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) {
+        val fim = goAsync()
+        thread {
+            try {
+                val e = Cofre(c).ler()
+                val horas = e.perfil?.lembrete ?: 0
+                Aviso.lembrar(c, horas)
+                val falta = LocalDate.now().let { e.metaDeAgua(it) - e.aguaDe(it) }
+                if (horas == 0 || falta <= 0 || intent.action != null) return@thread
+                val n = Aviso.notificacoes(c)
+                n.createNotificationChannel(NotificationChannel(CANAL_AGUA, "Lembrete de água", NotificationManager.IMPORTANCE_DEFAULT))
+                val abrir = Intent(c, MainActivity::class.java).putExtra(AGUA, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                n.notify(
+                    3,
+                    Notification.Builder(c, CANAL_AGUA).setSmallIcon(R.drawable.gota).setContentTitle("Hora de beber água").setContentText("Faltam ${litros(falta)} para a meta de hoje.")
+                        .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(PendingIntent.getActivity(c, 1, abrir, PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build(),
+                )
+            } finally {
+                fim.finish()
+            }
+        }
     }
 }
 
@@ -72,9 +113,9 @@ class FimDoDescanso : BroadcastReceiver() {
     }
 }
 
-/** O que falta para o aviso funcionar fora do app: o que dizer e como pedir. Nulo quando está tudo liberado. */
+/** O que falta para o aviso funcionar fora do app: o que dizer e como pedir. Nulo quando está tudo liberado. [exata]: se o aviso precisa da hora certa. */
 @Composable
-fun avisoFaltando(): Pair<String, () -> Unit>? {
+fun avisoFaltando(exata: Boolean = true): Pair<String, () -> Unit>? {
     val c = LocalContext.current
     fun abrir(tela: String) = c.startActivity(Intent(tela).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName).apply { if (tela == Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) data = "package:${c.packageName}".toUri() })
     var avisa by remember { mutableStateOf(Aviso.notificacoes(c).areNotificationsEnabled()) }
@@ -92,7 +133,7 @@ fun avisoFaltando(): Pair<String, () -> Unit>? {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !negou) pedido.launch(Manifest.permission.POST_NOTIFICATIONS)
             else abrir(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         }
-        !exato && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> "Avisar na hora exata" to { abrir(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }
+        exata && !exato && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> "Avisar na hora exata" to { abrir(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }
         else -> null
     }
 }

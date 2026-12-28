@@ -1,0 +1,10 @@
+<resources>
+    <color name="fundo">#0B1410</color>
+    <color name="cartao">#141F19</color>
+    <color name="tinta">#FFFFFF</color>
+    <color name="fraca">#A9B5AE</color>
+    <color name="verde">#10C97F</color>
+    <style name="Tema" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+    </style>
+</resources>

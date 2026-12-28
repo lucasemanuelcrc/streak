@@ -59,6 +59,10 @@ fun ColumnScope.Rolavel(conteudo: @Composable ColumnScope.() -> Unit) = BoxWithC
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = altura).padding(top = 20.dp), Arrangement.SpaceBetween, content = conteudo)
 }
 
+/** O nome do app, na cor do fundo em que está. */
+@Composable
+fun Nome(modifier: Modifier) = Image(painterResource(if (LocalCores.current.tinta == ESCURO.tinta) R.drawable.nome_escuro else R.drawable.nome), "Streak", modifier)
+
 /** O peso pendurado no fio. */
 @Composable
 fun Prumo(fio: Dp, peso: Dp, modifier: Modifier = Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {

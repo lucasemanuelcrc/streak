@@ -1,0 +1,20 @@
+<!-- As cores de Estilo.kt para o que não é desenhado pelo app: a abertura e o atalho da tela inicial. -->
+<resources>
+    <string name="atalho">O que treinar hoje. Toque para abrir.</string>
+    <color name="laser">#10C97F</color>
+    <color name="fundo">#FBFCFB</color>
+    <color name="cartao">#FFFFFF</color>
+    <color name="tinta">#0B1410</color>
+    <color name="fraca">#56635C</color>
+    <color name="verde">#047A4E</color>
+    <style name="Tema" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+    </style>
+    <style name="Atalho">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:fontFamily">@font/sora</item>
+        <item name="android:maxLines">1</item>
+    </style>
+</resources>

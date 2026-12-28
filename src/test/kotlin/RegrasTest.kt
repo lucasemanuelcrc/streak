@@ -266,6 +266,28 @@ class RegrasTest {
         assertEquals(50.0, sugerir(i, 2.5, feitas(3, 4, null)).kg, 0.0)
     }
 
+    @Test fun lembreteDeAguaVaiDasNoveAsVinteEUma() {
+        fun as_(h: Int, m: Int = 0) = LocalDate.of(2026, 12, 28).atTime(h, m)
+        assertEquals(as_(9), proximoLembrete(as_(3), 2))
+        assertEquals(as_(11), proximoLembrete(as_(9), 2))
+        assertEquals(as_(21), proximoLembrete(as_(20, 59), 4))
+        assertEquals(as_(9).plusDays(1), proximoLembrete(as_(21), 1))
+    }
+
+    @Test fun pesoAnotadoValeNoPerfil() {
+        val d = LocalDate.of(2026, 12, 28)
+        val e = Estado().comPerfil(Perfil(peso = 80.0), d.minusDays(7)).comMedida(Medida(Parte.PESO, d, 78.5)).comMedida(Medida(Parte.CINTURA, d, 82.0))
+        assertEquals(listOf(80.0, 78.5), e.medidas.filter { it.parte == Parte.PESO }.map { it.valor })
+        assertEquals(78.5, e.perfil!!.peso!!, 0.0)
+        // anotar um dia antigo não muda o peso de agora; corrigir o mesmo dia não cria outro ponto; apagar volta ao anterior
+        assertEquals(78.5, e.comMedida(Medida(Parte.PESO, d.minusDays(3), 79.0)).perfil!!.peso!!, 0.0)
+        assertEquals(3, e.comMedida(Medida(Parte.PESO, d, 78.0)).medidas.size)
+        assertEquals(80.0, e.semMedida(Medida(Parte.PESO, d, 78.5)).perfil!!.peso!!, 0.0)
+        assertEquals(e, e.comPerfil(e.perfil!!, d.plusDays(1)))
+        assertEquals("Desceu 0,3 kg em 1 semana", frase(listOf(d.minusDays(7) to 70.4, d to 70.1), "kg"))
+        assertEquals("Desceu 1 cm em 1 semana", frase(listOf(d.minusDays(7) to 83.0, d to 82.0), "cm"))
+    }
+
     @Test fun aguaDoDia() {
         assertEquals(listOf(2450, 2950), listOf(false, true).map { metaDeAgua(Perfil(peso = 70.0), it) })
         assertEquals(2500, metaDeAgua(null, treina = true))
@@ -332,7 +354,7 @@ class RegrasTest {
         assertEquals("Subiu 2,5 kg em 2 semanas", frase(em(50.0, 50.0, 52.5), "kg"))
         assertEquals("Desceu 1 repetição em 1 semana", frase(em(12.0, 11.0), "repetições"))
         assertEquals("Igual há 1 semana", frase(em(50.0, 50.0), "kg"))
-        assertEquals("Faça de novo para ver a sua linha", frase(em(50.0), "kg"))
+        assertEquals("A linha aparece na próxima vez", frase(em(50.0), "kg"))
         // dois treinos na mesma semana
         assertEquals("Subiu 5 kg em 1 semana", frase(listOf(dia to 50.0, dia.plusDays(2) to 55.0), "kg"))
     }

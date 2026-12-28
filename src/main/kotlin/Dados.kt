@@ -169,6 +169,18 @@ data class Estado(
         return novo.copy(agua = agua.map { if (it.dia == dia) it.copy(meta = novo.metaDeAgua(dia)) else it })
     }
     private fun comAgua(a: Agua) = copy(agua = agua.filter { it.dia != a.dia } + if (a.copos.isEmpty()) emptyList() else listOf(a))
+    /** Um peso novo no perfil entra também na linha do seu corpo. */
+    fun comPerfil(p: Perfil, hoje: LocalDate): Estado {
+        val novo = copy(perfil = p)
+        return if (p.peso == null || p.peso == perfil?.peso) novo else novo.comMedida(Medida(Parte.PESO, hoje, p.peso))
+    }
+    fun comMedida(m: Medida) = semMedida(m).run { copy(medidas = (medidas + m).sortedBy { it.dia }) }.pesando(m.parte)
+    fun semMedida(m: Medida) = copy(medidas = medidas.filter { it.parte != m.parte || it.dia != m.dia }).pesando(m.parte)
+    /** O peso do perfil, que a conta da água usa, é o último anotado. */
+    private fun pesando(parte: Parte): Estado {
+        val peso = medidas.lastOrNull { it.parte == Parte.PESO }?.valor
+        return if (parte != Parte.PESO || peso == null) this else copy(perfil = (perfil ?: Perfil()).copy(peso = peso))
+    }
     fun novoItem(exercicio: String): Item {
         val item = Item(exercicio, descanso = perfil?.descanso ?: 90)
         return perfil?.objetivo?.let { item.copy(min = it.min, max = it.max) } ?: item

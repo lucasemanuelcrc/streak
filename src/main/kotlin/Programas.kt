@@ -37,9 +37,9 @@ import java.time.format.TextStyle
 private fun nomeDoDia(dia: Int) = DayOfWeek.of(dia).getDisplayName(TextStyle.FULL, BR)
 
 @Composable
-fun Campo(valor: String, rotulo: String, teclado: KeyboardType = KeyboardType.Text, limite: Int = 40, mudar: (String) -> Unit) =
+fun Campo(valor: String, rotulo: String, teclado: KeyboardType = KeyboardType.Text, limite: Int = 40, modifier: Modifier = Modifier, mudar: (String) -> Unit) =
     OutlinedTextField(
-        valor, { mudar(it.take(limite)) }, Modifier.fillMaxWidth(), label = { Texto(rotulo, 13, cor = LocalCores.current.fraca) },
+        valor, { mudar(it.take(limite)) }, modifier.fillMaxWidth(), label = { Texto(rotulo, 13, cor = LocalCores.current.fraca) },
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, keyboardType = teclado), singleLine = limite <= 40,
     )
 

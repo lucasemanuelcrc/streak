@@ -74,9 +74,9 @@ const vetor = (dpL, dpA, l, a, grupos) => `<vector xmlns:android="http://schemas
     android:width="${dpL}dp" android:height="${dpA}dp" android:viewportWidth="${l}" android:viewportHeight="${a}">
 ${grupos}</vector>
 `
-// O nome para fundo claro. Com 33dp ele tem a altura do texto de 44sp; diminuir com Modifier.height, sem passar disso.
-writeFileSync(join(res, 'nome.xml'), vetor(f((33 * largura) / 750), 33, largura, 750,
-  grupo(-11.45 * escala, 730 - 54.25 * escala, escala, [TINTA, S.curvas], [LASER, S.barra]) + resto.map(([x, d]) => grupo(x, 730, 1, [TINTA, d])).join('')))
+// O nome, para fundo claro e escuro. Com 33dp ele tem a altura do texto de 44sp; diminuir com Modifier.height, sem passar disso.
+for (const [n, tinta] of [['nome', TINTA], ['nome_escuro', BRANCO]]) writeFileSync(join(res, `${n}.xml`), vetor(f((33 * largura) / 750), 33, largura, 750,
+  grupo(-11.45 * escala, 730 - 54.25 * escala, escala, [tinta, S.curvas], [LASER, S.barra]) + resto.map(([x, d]) => grupo(x, 730, 1, [tinta, d])).join('')))
 // O celular recorta o ícone no formato dele, então o fundo vai até a borda e o S fica no meio.
 writeFileSync(join(res, 'simbolo.xml'), vetor(108, 108, 108, 108, grupo(23.6, 23.6, 0.95, [BRANCO, S.curvas], [LASER, S.barra])))
 writeFileSync(join(res, 'icone.xml'), `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">

@@ -23,6 +23,29 @@ fun resumo(t: Treino) = when (t.itens.size) {
     else -> "${t.itens.size} exercícios · ${minutos(t.itens)} min"
 }
 
+/** [fazer] é o treino da vez, que era para o [dia]; nulo quando hoje não tem treino. */
+class DoDia(val situacao: Situacao, val fazer: Treino?, val dia: LocalDate?, val etiqueta: String, val titulo: String, val texto: String)
+
+/** O que dizer sobre [hoje], na tela e no atalho da tela inicial. */
+fun Estado.doDia(hoje: LocalDate): DoDia {
+    val programa = ativo
+    val (situacao, vez) = programa?.let { situacao(treinosDe(it.id), sessoes, it, hoje) } ?: (Situacao.DESCANSO to null)
+    val fazer = vez?.first?.takeIf { situacao == Situacao.TREINO || situacao == Situacao.ATRASADO }
+    val proximo = vez?.let { (t, dia) ->
+        val quando = if (dia == hoje.plusDays(1)) "amanhã" else diaDaSemana(dia).removeSuffix("-feira")
+        "${quando.replaceFirstChar { it.uppercase() }}: ${t.titulo(catalogo)}"
+    } ?: "Escolha os dias na aba Treinos"
+    fun diz(etiqueta: String, titulo: String, texto: String) = DoDia(situacao, fazer, vez?.second, etiqueta, titulo, texto)
+    return when {
+        programas.isEmpty() -> diz("", "Comece aqui", "Monte os seus treinos do seu jeito")
+        programa == null -> diz("", "Qual programa?", "Escolha um para ver o treino do dia")
+        fazer != null -> diz(if (situacao == Situacao.ATRASADO) "ficou de ${diaDaSemana(vez.second)}" else diaDaSemana(hoje), fazer.titulo(catalogo), resumo(fazer))
+        situacao == Situacao.FEITO -> diz(diaDaSemana(hoje), "Feito por hoje", proximo)
+        situacao == Situacao.PULADO -> diz(diaDaSemana(hoje), "Hoje não", proximo)
+        else -> diz(diaDaSemana(hoje), "Descanso", proximo)
+    }
+}
+
 /** Uma pergunta só: o que fazer agora. */
 @Composable
 fun Hoje(
@@ -36,28 +59,15 @@ fun Hoje(
 
     val programa = e.ativo
     val treinos = programa?.let { e.treinosDe(it.id) }.orEmpty()
-    val (situacao, vez) = programa?.let { situacao(treinos, e.sessoes, it, hoje) } ?: (Situacao.DESCANSO to null)
-    val fazer = vez?.first?.takeIf { situacao == Situacao.TREINO || situacao == Situacao.ATRASADO }
-    val proximo = vez?.let { (t, dia) ->
-        val quando = if (dia == hoje.plusDays(1)) "amanhã" else diaDaSemana(dia).removeSuffix("-feira")
-        "${quando.replaceFirstChar { it.uppercase() }}: ${t.titulo(e.catalogo)}"
-    } ?: "Escolha os dias na aba Treinos"
-
-    val (etiqueta, titulo, texto) = when {
-        e.programas.isEmpty() -> Triple("", "Comece aqui", "Monte os seus treinos do seu jeito")
-        programa == null -> Triple("", "Qual programa?", "Escolha um para ver o treino do dia")
-        fazer != null -> Triple(if (situacao == Situacao.ATRASADO) "ficou de ${diaDaSemana(vez.second)}" else diaDaSemana(hoje), fazer.titulo(e.catalogo), resumo(fazer))
-        situacao == Situacao.FEITO -> Triple(diaDaSemana(hoje), "Feito por hoje", proximo)
-        situacao == Situacao.PULADO -> Triple(diaDaSemana(hoje), "Hoje não", proximo)
-        else -> Triple(diaDaSemana(hoje), "Descanso", proximo)
-    }
+    val doDia = e.doDia(hoje)
+    val fazer = doDia.fazer
 
     Rolavel {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth()) {
                 Prumo(altura * 0.17f, altura * 0.13f, Modifier.align(Alignment.TopCenter))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.nome), "Streak", Modifier.height(16.dp))
+                    Nome(Modifier.height(16.dp))
                     Row(Modifier.offset(x = 12.dp)) {
                         Icone(R.drawable.gota, "Água", aoTocar = agua)
                         Icone(R.drawable.ajustes, "Configurações", aoTocar = ajustes)
@@ -65,9 +75,9 @@ fun Hoje(
                 }
             }
             Spacer(Modifier.height(altura * 0.05f))
-            if (etiqueta.isNotEmpty()) Etiqueta(etiqueta)
-            Texto(titulo, 38, FontWeight.SemiBold, modifier = Modifier.padding(vertical = 10.dp), centro = true)
-            Texto(texto, 16, cor = LocalCores.current.fraca, centro = true)
+            if (doDia.etiqueta.isNotEmpty()) Etiqueta(doDia.etiqueta)
+            Texto(doDia.titulo, 38, FontWeight.SemiBold, modifier = Modifier.padding(vertical = 10.dp), centro = true)
+            Texto(doDia.texto, 16, cor = LocalCores.current.fraca, centro = true)
         }
         val treinados = remember(e.sessoes) { e.sessoes.map { it.dia }.toSet() }
         if (treinados.isNotEmpty() || fazer != null) Semana(treinados, hoje, "Dias treinados nesta semana", Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp, bottom = 26.dp))
@@ -77,7 +87,7 @@ fun Hoje(
         when {
             e.programas.isEmpty() -> Botao("Criar programa", aoTocar = criar)
             programa == null -> Botao("Escolher programa", aoTocar = programas)
-            fazer == null -> Botao(if (situacao == Situacao.FEITO) "Fazer outro treino" else "Treinar mesmo assim", fundo = Color.Transparent) { trocando = true }
+            fazer == null -> Botao(if (doDia.situacao == Situacao.FEITO) "Fazer outro treino" else "Treinar mesmo assim", fundo = Color.Transparent) { trocando = true }
             fazer.itens.isEmpty() -> Botao("Adicionar exercícios") { editar(fazer) }
             else -> Botao("Começar") { comecar(fazer) }
         }
@@ -91,8 +101,8 @@ fun Hoje(
     if (trocando) Folha({ trocando = false }) { escolher ->
         treinos.filter { it.itens.isNotEmpty() && it != fazer }.forEach { t -> Linha(t.titulo(e.catalogo), t.letra(), seta = false) { escolher { comecar(t) } } }
         Linha("Treino livre", seta = false) { escolher { comecar(null) } }
-        if (programa != null && fazer != null) Linha("Pular este treino", seta = false) {
-            escolher { mudar(programa.copy(pulados = programa.pulados.filter { it >= hoje.minusDays(7) } + vez.second)) }
+        if (programa != null && fazer != null && doDia.dia != null) Linha("Pular este treino", seta = false) {
+            escolher { mudar(programa.copy(pulados = programa.pulados.filter { it >= hoje.minusDays(7) } + doDia.dia)) }
         }
     }
 }
