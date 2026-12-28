@@ -113,13 +113,11 @@ private fun ColumnScope.AbaDose(e: Estado, qual: Suplemento, hoje: LocalDate, mu
         // O dia de agora, e não o da tela, que pode ter passado da meia-noite aberta.
         mudar(e.tomar(qual, LocalDate.now()))
     }
-    val seguidas = semanasSeguidas(dias, meta, hoje)
+    // Só oferece o lembrete a quem ainda não ligou; depois o horário se muda na engrenagem.
     when {
         hora == null -> Toque("Lembrar todo dia às 9:00") { lembrar(9) }
         faltando != null -> Toque("Permitir os avisos", aoTocar = faltando.second)
-        else -> Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), Alignment.Center) {
-            Texto(if (seguidas == 0) "Lembrete às $hora:00" else if (seguidas == 1) "1 semana seguida" else "$seguidas semanas seguidas", 15, cor = c.fraca)
-        }
+        else -> Spacer(Modifier.height(52.dp)) // o botão fica no mesmo lugar
     }
 
     if (ajustando) Folha(fechar) { escolher ->

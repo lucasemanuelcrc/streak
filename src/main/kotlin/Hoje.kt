@@ -3,15 +3,19 @@ package app.streak
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -70,7 +74,9 @@ fun Hoje(
                     Nome(Modifier.height(16.dp))
                     Row(Modifier.offset(x = 12.dp)) {
                         Icone(R.drawable.coqueteleira, "Suplementos", aoTocar = agua)
-                        Icone(R.drawable.ajustes, "Configurações", aoTocar = ajustes)
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Abrir o perfil", onClick = ajustes).semantics { contentDescription = "Perfil" }, Alignment.Center) {
+                            Avatar(e.perfil?.foto, 32.dp)
+                        }
                     }
                 }
             }

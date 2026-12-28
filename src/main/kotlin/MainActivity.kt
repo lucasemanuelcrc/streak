@@ -43,7 +43,7 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, PERFIL, DADOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
@@ -122,6 +122,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             var aba by rememberSaveable { mutableIntStateOf(0) }
             var abaSuplemento by rememberSaveable { mutableIntStateOf(0) }
+            // A folha que o Perfil pede às Configurações.
+            var folha by rememberSaveable { mutableStateOf("") }
             // A página aberta por cima da aba, entre as que não dependem de um item.
             var pagina by rememberSaveable { mutableStateOf<Onde?>(null) }
             var treinoAberto by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -172,6 +174,10 @@ class MainActivity : ComponentActivity() {
             // A cópia que já estava na conta, enquanto você escolhe se traz.
             var naConta by remember { mutableStateOf<Estado?>(null) }
             fun comConta(acao: suspend () -> Unit) { escopo.launch { recado = Nuvem.tentar(acao) } }
+            fun apagarConta() = comConta {
+                Nuvem.apagar(this@MainActivity)
+                mudar(estado.copy(copia = null))
+            }
             fun entrar(semCopia: () -> Unit) = comConta {
                 Nuvem.entrar(this@MainActivity)
                 // Na entrada, sem conseguir ler a cópia, volta tudo: ou você entrou e viu o que tem lá, ou não entrou.
@@ -297,14 +303,11 @@ class MainActivity : ComponentActivity() {
                                             aba = 1
                                         }
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
+                                        tela.onde == Onde.PERFIL -> TelaPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { folha = it; pagina = Onde.CONFIGURACOES }, { pagina = Onde.DADOS }) { pagina = null }
+                                        tela.onde == Onde.DADOS -> SeusDados(exportar, ::apagarConta) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, exportar, trazer, {
-                                            SecaoDaConta(tela.estado.copia?.quando, { entrar {} }) {
-                                                comConta {
-                                                    Nuvem.apagar(this@MainActivity)
-                                                    mudar(estado.copy(copia = null))
-                                                }
-                                            }
-                                        }) { pagina = null }
+                                            SecaoDaConta(tela.estado.copia?.quando, { entrar {} }, ::apagarConta)
+                                        }, folha) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.AGUA -> TelaSuplementos(tela.estado, abaSuplemento, { abaSuplemento = it }, ::mudar) { pagina = null }
                                         tela.onde == Onde.CORPO -> TelaCorpo(tela.estado, ::mudar) { pagina = null }
                                         tela.onde == Onde.MUSCULOS -> Musculos(tela.estado) { pagina = null }
@@ -323,7 +326,7 @@ class MainActivity : ComponentActivity() {
                                                     editar = { treinoAberto = it.id; editando = true },
                                                     mudar = { p -> mudar(estado.copy(programas = estado.programas.map { if (it.id == p.id) p else it })) },
                                                     agua = { pagina = Onde.AGUA },
-                                                    ajustes = { pagina = Onde.CONFIGURACOES },
+                                                    ajustes = { pagina = Onde.PERFIL },
                                                 )
                                             }
                                         }

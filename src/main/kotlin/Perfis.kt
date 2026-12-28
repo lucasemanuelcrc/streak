@@ -59,10 +59,10 @@ private fun Medidas(p: Perfil, mudar: (Perfil) -> Unit) = Column(verticalArrange
 }
 
 @Composable
-fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, trazer: () -> Unit, conta: @Composable () -> Unit, voltar: () -> Unit) = Pagina {
+fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, trazer: () -> Unit, conta: @Composable () -> Unit, abrir: String = "", voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
     val context = LocalContext.current
-    var aberta by rememberSaveable { mutableStateOf("") }
+    var aberta by rememberSaveable { mutableStateOf(abrir) }
     Cabecalho("Configurações", voltar)
 
     Spacer(Modifier.height(8.dp))
@@ -135,7 +135,7 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, exportar: () -> Unit, traz
     }
 }
 
-private const val PERGUNTAS = 4
+private const val PERGUNTAS = 7
 
 /** A entrada e, depois dela, uma pergunta por tela. Cada resposta já fica salva. [entrar] recebe o que fazer se a conta não tem cópia. */
 @Composable
@@ -157,8 +157,12 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, entrar: (semCopia: () -> Unit
                     }
                 }
             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 92.dp, bottom = 20.dp), Arrangement.spacedBy(32.dp)) {
-                Texto(when (n) { 1 -> "Qual é o seu objetivo?"; 2 -> "Como você se vê?"; 3 -> "Seu peso e altura"; else -> "Qual modo de cor?" }, 38, FontWeight.SemiBold)
-                when (n) { 1 -> EscolherObjetivo(p, mudar); 2 -> EscolherCorpo(p, mudar); 3 -> Medidas(p, mudar); else -> EscolherTema(p, mudar) }
+                // Foto, nome e nascimento têm o próprio desenho.
+                if (n <= 3) QuemEVoce(n, p, mudar) { if (passo == 2) passo = 3 }
+                else {
+                    Texto(when (n) { 4 -> "Qual é o seu objetivo?"; 5 -> "Como você se vê?"; 6 -> "Seu peso e altura"; else -> "Qual modo de cor?" }, 38, FontWeight.SemiBold)
+                    when (n) { 4 -> EscolherObjetivo(p, mudar); 5 -> EscolherCorpo(p, mudar); 6 -> Medidas(p, mudar); else -> EscolherTema(p, mudar) }
+                }
             }
         }
         // Parada por cima, enquanto as perguntas passam por baixo.
@@ -172,6 +176,7 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, entrar: (semCopia: () -> Unit
     val lados = Modifier.padding(horizontal = 24.dp)
     if (passo == 0 && Nuvem.ligada) {
         val livre = !Nuvem.ocupada
+        Texto("Com a conta, uma cópia dos seus dados vai para a nuvem.", 13, cor = c.fraca, modifier = lados.fillMaxWidth().padding(bottom = 10.dp), centro = true)
         Botao(if (livre) "Entrar com Google" else "Entrando…", lados, ativo = livre, antes = { Google() }) { entrar { passo = 1 } }
         Toque("Continuar sem conta", lados.padding(bottom = 12.dp)) { if (livre) passo = 1 }
     } else {

@@ -125,6 +125,10 @@ data class Perfil(
     @ColumnInfo(defaultValue = "30") val whey: Int = 30,
     val wheyHora: Int? = null,
     @ColumnInfo(defaultValue = "4") val wheyDias: Int = 4,
+    // Quem é você. [foto] é um JPEG pequeno em Base64, para ir junto na cópia.
+    val nome: String? = null,
+    val nascimento: LocalDate? = null,
+    val foto: String? = null,
     @PrimaryKey val id: Int = 1,
 )
 
@@ -253,7 +257,7 @@ fun conciliar(base: Estado, aqui: Estado, la: Estado): Estado {
         doses = lista({ it.doses }) { it }.sortedBy { it.dia },
         perfil = if (aqui.perfil == null && la.perfil == null) null else Perfil(
             vale { it.objetivo }, vale { it.corpo }, vale { it.peso }, vale { it.altura }, vale { it.descanso }, vale { it.agua }, vale { it.esforco }, vale { it.lembrete }, vale { it.tema }, vale { it.copo }, vale { it.garrafa },
-            vale { it.creatina }, vale { it.creatinaHora }, vale { it.creatinaDias }, vale { it.usaWhey }, vale { it.whey }, vale { it.wheyHora }, vale { it.wheyDias },
+            vale { it.creatina }, vale { it.creatinaHora }, vale { it.creatinaDias }, vale { it.usaWhey }, vale { it.whey }, vale { it.wheyHora }, vale { it.wheyDias }, vale { it.nome }, vale { it.nascimento }, vale { it.foto },
         ),
     )
 }
@@ -332,8 +336,8 @@ interface StreakDao {
 
 @Database(
     entities = [Programa::class, Treino::class, Sessao::class, Exercicio::class, Andamento::class, Perfil::class, Nota::class, Agua::class, Medida::class, Copia::class, Dose::class],
-    version = 9,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
+    version = 10,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
 )
 @TypeConverters(Conversores::class)
 abstract class Banco : RoomDatabase() {
@@ -418,13 +422,14 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
     )
 }
 
-private const val VERSAO = 10
+private const val VERSAO = 11
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
     put("versao", VERSAO)
     perfil?.let { put("perfil", JSONObject().put("objetivo", it.objetivo?.name).put("corpo", it.corpo?.name).put("peso", it.peso).put("altura", it.altura).put("descanso", it.descanso).put("agua", it.agua).put("esforco", it.esforco).put("lembrete", it.lembrete).put("tema", it.tema?.name).put("copo", it.copo).put("garrafa", it.garrafa)
-        .put("creatina", it.creatina).put("creatinaHora", it.creatinaHora).put("creatinaDias", it.creatinaDias).put("usaWhey", it.usaWhey).put("whey", it.whey).put("wheyHora", it.wheyHora).put("wheyDias", it.wheyDias)) }
+        .put("creatina", it.creatina).put("creatinaHora", it.creatinaHora).put("creatinaDias", it.creatinaDias).put("usaWhey", it.usaWhey).put("whey", it.whey).put("wheyHora", it.wheyHora).put("wheyDias", it.wheyDias)
+        .put("nome", it.nome).put("nascimento", it.nascimento?.toString()).put("foto", it.foto)) }
     put("doses", array(doses) { put("dia", it.dia.toString()); put("qual", it.qual.name) })
     put("notas", array(notas) { put("e", it.exercicio); put("texto", it.texto); put("salto", it.salto); put("barra", it.barra) })
     put("medidas", array(medidas) { put("parte", it.parte.name); put("dia", it.dia.toString()); put("valor", it.valor) })
@@ -469,6 +474,7 @@ fun estadoDe(json: String): Estado = JSONObject(json).run {
                 optBoolean("esforco"), optInt("lembrete"), if (has("tema")) Tema.valueOf(getString("tema")) else null,
                 optInt("copo", COPO), optInt("garrafa", GARRAFA),
                 optInt("creatina", 5), numero("creatinaHora")?.toInt(), optInt("creatinaDias", 7), optBoolean("usaWhey"), optInt("whey", 30), numero("wheyHora")?.toInt(), optInt("wheyDias", 4),
+                if (has("nome")) getString("nome") else null, if (has("nascimento")) dia("nascimento") else null, if (has("foto")) getString("foto") else null,
             )
         },
         doses = lista("doses").lista { Dose(it.dia("dia"), Suplemento.valueOf(it.getString("qual"))) },

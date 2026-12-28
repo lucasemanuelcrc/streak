@@ -240,7 +240,7 @@ fun SecaoDaConta(salva: Long?, entrar: () -> Unit, apagar: () -> Unit) {
     Spacer(Modifier.height(16.dp))
     Etiqueta("conta")
     Column {
-        if (conta == null) Linha("Entrar com Google", if (Nuvem.ocupada) "Entrando…" else "", "Guarda uma cópia na nuvem", seta = false, antes = { Google() }, aoTocar = entrar)
+        if (conta == null) Linha("Entrar com Google", if (Nuvem.ocupada) "Entrando…" else "", "Guarda na nuvem uma cópia dos seus dados", seta = false, antes = { Google() }, aoTocar = entrar)
         else {
             Linha("Cópia na nuvem", if (Nuvem.falha.isNotEmpty()) "Não subiu" else salva?.let { "Salva ${quandoFoi(it)}" } ?: "Salvando…") { aberta = "copia" }
             Linha("Sair ou apagar a conta", if (Nuvem.ocupada) "Apagando…" else "") { aberta = "sair" }

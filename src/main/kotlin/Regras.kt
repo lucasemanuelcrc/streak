@@ -4,6 +4,8 @@ import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.Period
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
@@ -244,6 +246,12 @@ fun recordeDeSemanas(dias: Set<LocalDate>, meta: Int): Int {
 
 /** O próximo [hora]:00 depois de [agora]. */
 fun proximaHora(agora: LocalDateTime, hora: Int): LocalDateTime = agora.toLocalDate().atTime(hora, 0).let { if (it > agora) it else it.plusDays(1) }
+
+/** A data das três rodas, ajeitada para existir: 31 de fevereiro vira o último dia do mês, e o futuro vira hoje. */
+fun dataDe(dia: Int, mes: Int, ano: Int, hoje: LocalDate): LocalDate =
+    minOf(YearMonth.of(ano, mes).let { it.atDay(dia.coerceIn(1, it.lengthOfMonth())) }, hoje)
+
+fun idade(nascimento: LocalDate, hoje: LocalDate): Int = Period.between(nascimento, hoje).years
 
 fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
 
