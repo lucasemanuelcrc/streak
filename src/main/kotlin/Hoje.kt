@@ -80,7 +80,10 @@ fun Hoje(
             Texto(doDia.texto, 16, cor = LocalCores.current.fraca, centro = true)
         }
         val treinados = remember(e.sessoes) { e.sessoes.map { it.dia }.toSet() }
-        if (treinados.isNotEmpty() || fazer != null) Semana(treinados, hoje, "Dias treinados nesta semana", Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp, bottom = 26.dp))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            AvisoDeVersao(hoje)
+            if (treinados.isNotEmpty() || fazer != null) Semana(treinados, hoje, "Dias treinados nesta semana", Modifier.padding(top = 24.dp, bottom = 26.dp))
+        }
     }
 
     Column {
