@@ -1,6 +1,6 @@
 # Streak: como o app vai funcionar
 
-Proposta de como o app vai funcionar. Escrita em 27/12/2026 e atualizada em 28/12/2026, na versão 0.6. As decisões tomadas estão no fim.
+Proposta de como o app vai funcionar. Escrita em 27/12/2026 e atualizada em 28/12/2026, na versão 0.7. As decisões tomadas estão no fim.
 
 ## 1. Regras do produto
 
@@ -57,9 +57,9 @@ Cada letra fica presa a dias da semana. O app **sugere** os dias conforme a divi
 
 ### Séries e métodos
 
-- **Tipo de série:** aquecimento, normal, até a falha, drop-set, rest-pause. Aquecimento não conta para recorde nem volume.
+- **Tipo de série:** aquecimento, normal, até a falha, pirâmide, drop-set, rest-pause. Aquecimento não conta para recorde nem volume.
 - **Agrupamento:** bi-set e tri-set (exercícios seguidos, descanso só no fim).
-- **Atalhos de montagem:** pirâmide, GVT (10×10), FST-7 (7 séries com 30 s). São só jeitos rápidos de preencher as séries.
+- **Atalhos de montagem:** pirâmide, GVT (10×10), FST-7 (7 séries com 45 s). São só jeitos rápidos de preencher as séries, em "Montar séries".
 - **Por exercício:** faixa de repetições, descanso próprio, cadência, anotação e esforço (quantas repetições sobraram).
 
 ## 4. Telas
@@ -77,6 +77,7 @@ flowchart LR
   Treino --> Andamento
   Evolução --> Historico[Histórico] --> Sessao[Treino feito]
   Evolução --> Detalhe
+  Evolução --> Corpo[Seu corpo]
 ```
 
 | Tela | O que mostra | O que dá para fazer |
@@ -87,17 +88,18 @@ flowchart LR
 | Treinos | Os treinos do programa em uso | Abrir um treino, criar outro, trocar de programa |
 | Ajustes do programa | Nome e situação | Aceitar os dias sugeridos, duplicar, arquivar |
 | Treino | Os dias da semana e os exercícios | Começar, editar, trocar os dias, mudar a ordem, duplicar, apagar |
-| Editor do treino | Exercícios, séries, descanso | Juntar em bi-set, reordenar, duplicar |
+| Editor do treino | Exercícios, séries, descanso | Juntar em bi-set, reordenar, montar pirâmide, 10 × 10 ou FST-7 |
 | Buscar exercício | Lista com filtro por músculo e equipamento | Escolher vários, criar o seu |
 | Detalhe do exercício | Como fazer, histórico, recorde, gráfico | Anotar, editar o que você criou |
-| Treino em andamento | O exercício, a série atual, carga e repetições, última vez ou descanso | Marcar a série; nos três pontos, trocar ou incluir exercício, tipo da série, desfazer, terminar |
+| Treino em andamento | O exercício, a série atual, carga e repetições, última vez ou descanso | Marcar a série; tocar na carga mostra as anilhas; nos três pontos, trocar ou incluir exercício, tipo da série, aquecimento, como fazer, esforço, desfazer, terminar |
 | Resumo | Duração, carga total, séries, recordes | Salvar mudanças no treino, anotar |
 | Evolução | A linha de um exercício | Trocar de exercício, abrir o recorde, o histórico e os músculos da semana |
 | Histórico | Semanas seguidas e calendário dos treinos | Abrir, corrigir, apagar, comparar períodos |
-| Água | Quanto já bebeu, com o peso do prumo enchendo, a meta e a semana | Somar copo ou garrafa, desfazer, mudar a meta |
-| Configurações | Perfil, treino e dados, em lista | Mudar o perfil e o descanso padrão, exportar; depois, conta, backup, importar, kg ou lb e apagar tudo |
+| Seu corpo | O peso ou uma medida, com a linha e o que já foi anotado | Anotar, corrigir, apagar, trocar de medida |
+| Água | Quanto já bebeu, com o peso do prumo enchendo, a meta e a semana | Somar copo ou garrafa, desfazer, mudar a meta, ligar o lembrete |
+| Configurações | Perfil, treino, app e dados, em lista | Mudar o perfil, o descanso padrão e a aparência, pedir o esforço, pôr o treino do dia na tela inicial, salvar e trazer uma cópia; depois, conta, kg ou lb e apagar tudo |
 
-**Mais adiante:** medidas e fotos do corpo, calculadora de anilhas, de aquecimento e de carga máxima.
+**Mais adiante:** fotos do corpo e estimativa de carga máxima.
 
 ### O que se liga a quê
 
@@ -123,7 +125,7 @@ O app **pergunta** o tipo de corpo em vez de deduzir: o IMC (peso dividido pela 
 - **Dia de treino:** a estimativa soma 500 ml.
 - **Registro:** um toque em copo (250 ml) ou garrafa (500 ml), com opção de desfazer. Zera a cada dia.
 - **Onde fica:** página própria, aberta pela gota no alto da Hoje.
-- **Lembretes:** ainda não feitos. Opcionais; a permissão só é pedida quando você ligar.
+- **Lembretes:** opcionais, de 1 em 1 a 4 em 4 horas, das 9h às 21h, e param quando a meta é cumprida. A permissão só é pedida quando você liga.
 
 Os 35 ml por kg são uma regra prática, não uma diretriz oficial: a busca indicou que o parecer europeu (EFSA, 2010) fala em 25 a 35 ml por kg, mas não consegui abrir o documento. Os 500 ml do treino também não têm fonte oficial conferida. O app deve dizer que é uma estimativa e que quem tem problema de rim ou coração segue o médico.
 
@@ -180,11 +182,13 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | 4. Conta | Login, sincronização, importar e exportar |
 | 5. Extras | Água, medidas, calculadoras, Health Connect |
 
-**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** A 0.5 refez as telas a partir dos desenhos, trocou a aba Você pela recepção e pelas configurações e trouxe a logo nova. A 0.6 trouxe o treino mais vivo, a contagem do descanso na tela bloqueada e a água, da etapa 5. As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
+**Etapa 1 pronta na 0.2, etapa 2 na 0.3 e etapa 3 na 0.4.** A 0.5 refez as telas a partir dos desenhos, trocou a aba Você pela recepção e pelas configurações e trouxe a logo nova. A 0.6 trouxe o treino mais vivo, a contagem do descanso na tela bloqueada e a água, da etapa 5. A 0.7 trouxe 121 exercícios com desenho e passos, a cópia que vai e volta, anilhas, aquecimento, atalhos de montagem, esforço, anotação, peso e medidas, lembrete de água, modo escuro e o treino do dia na tela inicial. As séries e os bi-sets ficam dentro do registro do treino. Data da última mudança e marca de apagado entram com a sincronização (etapa 4).
 
-**Da seção 3, ainda não feito:** atalhos de montagem (pirâmide, GVT, FST-7), cadência, esforço e anotação.
+**Da seção 3, ainda não feito:** cadência.
 
-**Da seção 4, ainda não feito:** como fazer o exercício (há uma [amostra das ilustrações](prototipos/10-exercicios.png), a aprovar), importar, kg ou lb e apagar tudo. O peso guarda só o valor atual; a evolução dele entra com as medidas (etapa 5).
+**Esforço:** é a quantidade de repetições que ainda dava para fazer. Marcar é opcional; sobrando 3 ou mais em todas as séries, a próxima sugestão sobe a carga.
+
+**Da seção 4, ainda não feito:** kg ou lb e apagar tudo.
 
 **Movimento:** a barra, a troca de telas e os botões são animados, quase sempre em menos de 0,3 segundo. No treino, os números rolam, o nome do próximo exercício desliza, a linha do descanso encurta e marcar a série vibra de leve. Ficou para depois:
 
@@ -210,6 +214,8 @@ Com conta, o Google exige excluir a conta e os dados dentro do app e também por
 | Entrada | Login com Google quando a conta existir, com "Continuar sem conta" |
 | Logo | O S com a barra verde, no ícone e na primeira letra do nome |
 | Água | Página própria, sem encher a Hoje |
+| Aparência | Segue o celular, ou claro ou escuro por escolha; o treino é sempre escuro |
+| Conta, Play Store e celular real | Só com você presente |
 | Falta num dia | O app oferece o treino depois, sem mudar os dias |
 
 ## Fontes

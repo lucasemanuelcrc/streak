@@ -7,36 +7,42 @@
 
 Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet. Parte da [Prumo](https://github.com/lucasemanuelcrc).
 
-## Recursos da versão 0.6
+## Recursos da versão 0.7
 
 - Uma tarefa por tela: a Hoje mostra o treino do dia e o botão de começar
 - Três perguntas na primeira abertura, que dá para pular: objetivo, como você se vê, peso e altura
 - Começa vazio: você monta os seus programas
 - Divisões AB, ABC, ABC 2×, ABCD, ABCDE, full body, push/pull/legs ou livre
 - Dias fixos para cada treino, com sugestão, e aviso do treino que ficou para trás
-- Busca de exercícios por nome, músculo e equipamento, e criação dos seus
+- 121 exercícios, cada um com desenho que se mexe e três frases de como fazer
+- Busca por nome, músculo e equipamento, e criação dos seus
 - Treino livre, montado na hora
-- Carga e repetições sugeridas por progressão dupla, com o porquê
+- Carga e repetições sugeridas por progressão dupla, com o porquê e no passo que você escolher para cada exercício
+- Anilhas de cada lado da barra e séries de aquecimento já calculadas
 - Registro da série em um toque, com o app passando sozinho para o próximo exercício
-- Tipos de série: normal, aquecimento, até a falha, drop-set e rest-pause
+- Tipos de série: normal, aquecimento, pirâmide, até a falha, drop-set e rest-pause
+- Pirâmide, 10 × 10 e FST-7 montados num toque
+- Quantas repetições sobraram em cada série, se você quiser marcar
 - Bi-set e tri-set, com o app alternando os exercícios
-- Descanso próprio para cada exercício, com a contagem na tela bloqueada e aviso no fim
-- Resumo no fim do treino, com duração, volume e recordes
+- Descanso próprio para cada exercício, com mais 15 segundos num toque, a contagem na tela bloqueada e aviso no fim
+- Resumo no fim do treino, com duração, volume, recordes e a sua anotação
 - Treino em andamento salvo a cada série
 - Histórico em calendário, para abrir, corrigir ou apagar um treino
 - Página de cada exercício, com recorde, gráfico, todas as vezes e a sua anotação
 - Evolução da carga em cada exercício, séries por músculo e comparação entre períodos
 - Semanas seguidas de treino
-- Água do dia, com um toque por copo e meta estimada pelo peso
-- Configurações com o perfil, o descanso padrão e a exportação dos dados em JSON
+- Peso e medidas do corpo ao longo do tempo
+- Água do dia, com um toque por copo, meta estimada pelo peso e lembrete opcional
+- Claro, escuro ou igual ao celular; o treino é sempre escuro
+- Treino do dia na tela inicial do celular
+- Cópia de todos os dados num arquivo, para guardar e trazer de volta
 
 Os dados ficam no aparelho.
 
 ## Ainda não tem
 
 - Conta com cópia na nuvem
-- Importar o arquivo exportado
-- Imagens dos exercícios
+- Cargas em libras
 
 ## Compilar
 

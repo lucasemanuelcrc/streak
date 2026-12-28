@@ -45,7 +45,7 @@ fun TelaCorpo(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaCh
     }
     anotando?.let { dia ->
         val desse = feitas.find { it.dia == dia }
-        var texto by rememberSaveable(dia, parte) { mutableStateOf((desse?.valor ?: feitas.lastOrNull()?.valor ?: e.perfil?.peso.takeIf { parte == Parte.PESO })?.let(::num).orEmpty()) }
+        var texto by rememberSaveable(dia, parte) { mutableStateOf("") }
         val valor = texto.replace(',', '.').toDoubleOrNull()?.takeIf { it in parte.faixa }
         val fechar = { anotando = null }
         AlertDialog(
@@ -56,7 +56,8 @@ fun TelaCorpo(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaCh
                     Texto(if (dia == LocalDate.now()) "Hoje" else data(dia), 22, FontWeight.SemiBold)
                     Campo(texto, "${parte.nome} (${parte.unidade})", KeyboardType.Decimal, modifier = Modifier.focusRequester(foco)) { texto = it }
                     LaunchedEffect(Unit) { foco.requestFocus() }
-                    if (texto.isNotEmpty() && valor == null) Texto("Use um valor entre ${num(parte.faixa.start)} e ${num(parte.faixa.endInclusive)} ${parte.unidade}.", 13)
+                    if (texto.isEmpty()) (desse ?: feitas.lastOrNull())?.let { Texto((if (it == desse) "Anotado: " else "Da última vez: ") + "${num(it.valor)} ${parte.unidade}", 13, cor = c.fraca) }
+                    else if (valor == null) Texto("Use um valor entre ${num(parte.faixa.start)} e ${num(parte.faixa.endInclusive)} ${parte.unidade}.", 13)
                 }
             },
             confirmButton = {

@@ -336,15 +336,15 @@ const val DESCANSO_MAX = 600
 
 /** Quantas repetições ainda dava na última série. Some depois da resposta, mas o lugar fica, para nada pular. */
 @Composable
-private fun Esforco(ultima: Serie?, avaliar: (Int) -> Unit, sempre: Boolean = false) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun Esforco(ultima: Serie?, avaliar: (Int) -> Unit, sempre: Boolean = false) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
     val c = LocalCores.current
     if (ultima == null || ultima.sobra != null && !sempre) return@Row
-    if (!sempre) Texto("Sobraram", 14, cor = c.fraca, modifier = Modifier.weight(1f))
+    if (!sempre) Texto("Sobrou", 14, cor = c.fraca, modifier = Modifier.weight(1f))
     (0..4).forEach { n ->
         val nome = if (n == 4) "4+" else "$n"
         val marcada = ultima.sobra == n
         Box(
-            (if (sempre) Modifier.weight(1f) else Modifier.width(44.dp)).height(48.dp).border(1.5.dp, if (marcada) LASER else c.borda, CircleShape).clip(CircleShape)
+            (if (sempre) Modifier.weight(1f) else Modifier.width(40.dp)).height(48.dp).border(1.5.dp, if (marcada) LASER else c.borda, CircleShape).clip(CircleShape)
                 .clickable(role = Role.Button) { avaliar(n) }.semantics { contentDescription = if (n == 4) "Sobraram 4 ou mais" else "Sobraram $n" },
             Alignment.Center,
         ) { Texto(nome, 16) }
@@ -353,12 +353,12 @@ private fun Esforco(ultima: Serie?, avaliar: (Int) -> Unit, sempre: Boolean = fa
 
 /** O que pôr de cada lado da barra para chegar em [total]. */
 @Composable
-private fun Anilhas(total: Double, barra: Double, mudar: (Double) -> Unit) = Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) {
+private fun Anilhas(total: Double, barra: Double, mudar: (Double) -> Unit) = Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(6.dp)) {
     val c = LocalCores.current
     val (lado, falta) = anilhas(total, barra)
-    Row(Modifier.fillMaxWidth().height(76.dp).drawBehind { drawLine(c.fraca, Offset(0f, center.y), Offset(size.width, center.y), 6.dp.toPx(), StrokeCap.Round) }.padding(start = 20.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(60.dp).drawBehind { drawLine(c.fraca, Offset(0f, center.y), Offset(size.width, center.y), 6.dp.toPx(), StrokeCap.Round) }.padding(start = 20.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
         // shortcut: acima de 8 anilhas de um lado o desenho corta; o texto diz todas.
-        lado.take(8).forEach { Box(Modifier.width(if (it >= 5) 15.dp else 9.dp).height((28 + 2.4 * it).dp).background(c.tinta, RoundedCornerShape(4.dp))) }
+        lado.take(8).forEach { Box(Modifier.width(if (it >= 5) 15.dp else 9.dp).height((22 + 1.9 * it).dp).background(c.tinta, RoundedCornerShape(4.dp))) }
     }
     Texto(
         when {
