@@ -44,7 +44,7 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, PERFIL, MEU_PERFIL, DADOS, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, PERFIL, MEU_PERFIL, DADOS, AJUDA, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
@@ -138,6 +138,8 @@ class MainActivity : ComponentActivity() {
             // shortcut: fechar o app no meio encerra a apresentação; guardar o passo se isso fizer falta.
             var passo by rememberSaveable { mutableIntStateOf(-1) }
             fun irPara(p: Int) { passo = p; aba = PASSOS.getOrNull(p)?.aba ?: 0 }
+            // Só ao abrir do zero. Com treino em andamento ou vindo de um aviso, vai direto; na primeira vez, a entrada já tem o desenho.
+            var abrindo by remember { mutableStateOf(savedInstanceState == null && estado.perfil != null && estado.andamento == null && quer == null) }
             val andamento = estado.andamento
             val sessao = estado.sessoes.find { it.id == sessaoAberta }
             val feito = estado.sessoes.find { it.id == resumoDe }
@@ -223,7 +225,7 @@ class MainActivity : ComponentActivity() {
 
             val apresentando = passo >= 0 && aberta in NAS_ABAS
             // Com a apresentação aberta, o leitor de tela fica só nela.
-            val porBaixo = if (apresentando) Modifier.clearAndSetSemantics {} else Modifier
+            val porBaixo = if (apresentando || abrindo) Modifier.clearAndSetSemantics {} else Modifier
             ComCores(escuro) { Box { Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding().then(porBaixo)) {
                 AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState || initialState == Onde.ACHADOS) }, label = "tela") { onde ->
                     // A tela que está saindo fica como estava e não aceita toque, para um toque duplo não repetir a ação.
@@ -310,9 +312,10 @@ class MainActivity : ComponentActivity() {
                                             aba = 1
                                         }
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
-                                        tela.onde == Onde.PERFIL -> TelaPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { pagina = Onde.MEU_PERFIL }, { pagina = Onde.CONFIGURACOES }, { pagina = Onde.DADOS }) { pagina = null }
+                                        tela.onde == Onde.PERFIL -> TelaPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { pagina = Onde.MEU_PERFIL }, { pagina = Onde.CONFIGURACOES }, { pagina = Onde.DADOS }, { pagina = Onde.AJUDA }) { pagina = null }
                                         tela.onde == Onde.MEU_PERFIL -> MeuPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.DADOS -> SeusDados(exportar, trazer, ::apagarConta) { pagina = Onde.PERFIL }
+                                        tela.onde == Onde.AJUDA -> AjudaESobre { pagina = Onde.PERFIL }
                                         tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, {
                                             SecaoDaConta(tela.estado.copia?.quando, { entrar {} }, ::apagarConta)
                                         }) { pagina = Onde.PERFIL }
@@ -326,7 +329,7 @@ class MainActivity : ComponentActivity() {
                                             when (tela.onde) {
                                                 Onde.HISTORICO -> Historico(tela.estado, mes, { mes = it }, { sessaoAberta = it.id }, { pagina = Onde.PERIODOS }) { pagina = null }
                                                 Onde.EVOLUCAO -> Evolucao(tela.estado, { exercicioAberto = it }, { pagina = Onde.HISTORICO }, { pagina = Onde.MUSCULOS }, { pagina = Onde.CONSTANCIA }) { pagina = Onde.CORPO }
-                                                Onde.TREINOS -> Treinos(tela.estado, { treinoAberto = it.id }, { pagina = Onde.NOVO_PROGRAMA }, { pagina = Onde.PROGRAMA }, ::mudar)
+                                                Onde.TREINOS -> if (tela.estado.programas.isEmpty()) TreinosVazios { pagina = Onde.NOVO_PROGRAMA } else Treinos(tela.estado, { treinoAberto = it.id }, { pagina = Onde.NOVO_PROGRAMA }, { pagina = Onde.PROGRAMA }, ::mudar)
                                                 else -> Hoje(
                                                     tela.estado, ::comecar,
                                                     criar = { pagina = Onde.NOVO_PROGRAMA },
@@ -363,6 +366,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
                 if (apresentando) Apresentacao(passo, ::irPara)
+                AnimatedVisibility(abrindo, enter = EnterTransition.None, exit = fadeOut(tween(200))) { Abertura { abrindo = false } }
             } }
         }
     }

@@ -72,8 +72,6 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, conta: @Composable () -> U
         ProcurarAtualizacao()
     }
     if (Nuvem.ligada) conta()
-    val versao = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-    Texto("Streak $versao. O app ajuda a registrar e não substitui um profissional de educação física.", 13, cor = c.fraca, modifier = Modifier.padding(top = 16.dp))
 
     val fechar = { aberta = "" }
     when (aberta) {

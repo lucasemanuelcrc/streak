@@ -86,9 +86,10 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
         Box(Modifier.weight(1f), Alignment.CenterEnd) { if (programa != null) Seletor(programa.nome) { escolhendo = true } }
     }
     if (programa == null) {
-        Texto(if (e.programas.isEmpty()) "Um programa junta os seus treinos e os dias de cada um." else "Nenhum programa em uso.", 16, cor = c.fraca)
+        // Sem programa nenhum, quem aparece é [TreinosVazios].
+        Texto("Nenhum programa em uso.", 16, cor = c.fraca)
         Spacer(Modifier.height(8.dp))
-        if (e.programas.isEmpty()) Botao("Criar programa", aoTocar = novo) else Botao("Escolher programa") { escolhendo = true }
+        Botao("Escolher programa") { escolhendo = true }
     } else {
         val treinos = e.treinosDe(programa.id)
         treinos.forEach { t ->

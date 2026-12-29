@@ -109,11 +109,21 @@ private fun Barras(semanas: List<Pair<LocalDate, Double>>) {
 /** Uma pergunta só: estou subindo? */
 @Composable
 fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos: () -> Unit, constancia: () -> Unit, corpo: () -> Unit) = PaginaCheia {
+    val altura = it
     val c = LocalCores.current
     var escolhido by rememberSaveable { mutableStateOf("") }
     var trocando by remember { mutableStateOf(false) }
     if (e.sessoes.isEmpty()) {
-        Column(Modifier.padding(top = 20.dp), Arrangement.spacedBy(10.dp)) { Titulo("Evolução"); Texto("Termine um treino para ver a sua linha.", 16, cor = c.fraca); Linha("Seu corpo", aoTocar = corpo); LinhaDeConstancia(e, constancia) }
+        Rolavel {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth()) { Titulo("Evolução") }
+                LinhaPorVir(Modifier.fillMaxWidth().height(altura * 0.26f).padding(top = 20.dp))
+                Box(Modifier.fillMaxWidth()) { Texto("você está aqui", 13, FontWeight.SemiBold, c.verde) }
+                Texto("Sua linha começa\nno primeiro treino", 24, FontWeight.SemiBold, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp), centro = true)
+                Texto("Cargas e recordes aparecem aqui.", 16, cor = c.fraca, centro = true)
+            }
+            Column(Modifier.fillMaxWidth().padding(top = 24.dp)) { Linha("Seu corpo", aoTocar = corpo); LinhaDeConstancia(e, constancia) }
+        }
         return@PaginaCheia
     }
     // Do feito há menos tempo para o mais antigo. Começa no que você mais fez, que é o que tem mais linha para mostrar.

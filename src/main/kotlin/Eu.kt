@@ -84,7 +84,7 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private const val POLITICA = "https://github.com/lucasemanuelcrc/streak/blob/main/PRIVACIDADE.md"
+const val POLITICA = "https://github.com/lucasemanuelcrc/streak/blob/main/PRIVACIDADE.md"
 private val DIA_MES_ANO = DateTimeFormatter.ofPattern("d 'de' MMM 'de' yyyy", BR)
 private val MESES = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 
@@ -331,7 +331,7 @@ fun PerguntaNome(p: Perfil, mudar: (Perfil) -> Unit, seguir: () -> Unit) = Colum
 
 /** Quem é você, com a foto no fio, e os três caminhos: o seu perfil, o app e os seus dados. */
 @Composable
-fun TelaPerfil(p: Perfil, mudar: (Perfil) -> Unit, meu: () -> Unit, ajustes: () -> Unit, dados: () -> Unit, voltar: () -> Unit) = PaginaCheia(fio = true) { altura ->
+fun TelaPerfil(p: Perfil, mudar: (Perfil) -> Unit, meu: () -> Unit, ajustes: () -> Unit, dados: () -> Unit, ajuda: () -> Unit, voltar: () -> Unit) = PaginaCheia(fio = true) { altura ->
     val c = LocalCores.current
     var falhou by remember { mutableStateOf(false) }
     val fotos = fotografo(p.foto, { mudar(p.copy(foto = it)) }) { falhou = it }
@@ -356,6 +356,7 @@ fun TelaPerfil(p: Perfil, mudar: (Perfil) -> Unit, meu: () -> Unit, ajustes: () 
                 Linha("Meu perfil", aoTocar = meu)
                 Linha("Configurações", aoTocar = ajustes)
                 Linha("Privacidade e seus dados", aoTocar = dados)
+                Linha("Ajuda e sobre", aoTocar = ajuda)
             }
         }
     }
