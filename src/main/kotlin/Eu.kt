@@ -331,29 +331,32 @@ fun PerguntaNome(p: Perfil, mudar: (Perfil) -> Unit, seguir: () -> Unit) = Colum
 
 /** Quem é você, com a foto no fio, e os três caminhos: o seu perfil, o app e os seus dados. */
 @Composable
-fun TelaPerfil(p: Perfil, mudar: (Perfil) -> Unit, meu: () -> Unit, ajustes: () -> Unit, dados: () -> Unit, voltar: () -> Unit) = PaginaCheia(fio = true) {
+fun TelaPerfil(p: Perfil, mudar: (Perfil) -> Unit, meu: () -> Unit, ajustes: () -> Unit, dados: () -> Unit, voltar: () -> Unit) = PaginaCheia(fio = true) { altura ->
     val c = LocalCores.current
     var falhou by remember { mutableStateOf(false) }
     val fotos = fotografo(p.foto, { mudar(p.copy(foto = it)) }) { falhou = it }
     BackHandler(onBack = voltar)
     Rolavel {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth()) {
-                Pendurada(p.foto, 36.dp, 128.dp, Modifier.align(Alignment.TopCenter))
-                Icone(R.drawable.seta, "Voltar", Modifier.offset(x = (-19).dp), 180f, aoTocar = voltar)
+        // Juntos num bloco só: a lista vem logo abaixo da foto, e a sobra fica no fim.
+        Column {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth()) {
+                    Pendurada(p.foto, altura * 0.12f, altura * 0.23f, Modifier.align(Alignment.TopCenter))
+                    Icone(R.drawable.seta, "Voltar", Modifier.offset(x = (-19).dp), 180f, aoTocar = voltar)
+                }
+                Texto(p.nome ?: "Sem nome ainda", 30, FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp), centro = true)
+                p.nascimento?.let { Texto(anos(it), 15, cor = c.fraca) }
+                Row(Modifier.fillMaxWidth()) {
+                    fotos.ajustar?.let { Toque("Ajustar", Modifier.weight(1f), it) }
+                    Toque(if (p.foto == null) "Escolher foto" else "Trocar foto", Modifier.weight(1f), fotos.escolher)
+                }
+                if (falhou) Texto("Não consegui abrir essa imagem.", 13)
             }
-            Texto(p.nome ?: "Sem nome ainda", 30, FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp), centro = true)
-            p.nascimento?.let { Texto(anos(it), 15, cor = c.fraca) }
-            Row(Modifier.fillMaxWidth()) {
-                fotos.ajustar?.let { Toque("Ajustar", Modifier.weight(1f), it) }
-                Toque(if (p.foto == null) "Escolher foto" else "Trocar foto", Modifier.weight(1f), fotos.escolher)
+            Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
+                Linha("Meu perfil", aoTocar = meu)
+                Linha("Configurações", aoTocar = ajustes)
+                Linha("Privacidade e seus dados", aoTocar = dados)
             }
-            if (falhou) Texto("Não consegui abrir essa imagem.", 13)
-        }
-        Column(Modifier.fillMaxWidth()) {
-            Linha("Meu perfil", aoTocar = meu)
-            Linha("Configurações", aoTocar = ajustes)
-            Linha("Privacidade e seus dados", aoTocar = dados)
         }
     }
 }
