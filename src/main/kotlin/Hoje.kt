@@ -74,7 +74,7 @@ fun Hoje(
                     Nome(Modifier.height(16.dp))
                     Row(Modifier.offset(x = 12.dp)) {
                         Icone(R.drawable.coqueteleira, "Suplementos", aoTocar = agua)
-                        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Abrir o perfil", onClick = ajustes).semantics { contentDescription = "Perfil" }, Alignment.Center) {
+                        Box(Modifier.alvo(3).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Abrir o perfil", onClick = ajustes).semantics { contentDescription = "Perfil" }, Alignment.Center) {
                             Avatar(e.perfil?.foto, 32.dp)
                         }
                     }
@@ -94,7 +94,7 @@ fun Hoje(
 
     Column {
         when {
-            e.programas.isEmpty() -> Botao("Criar programa", aoTocar = criar)
+            e.programas.isEmpty() -> Botao("Criar programa", Modifier.alvo(0), aoTocar = criar)
             programa == null -> Botao("Escolher programa", aoTocar = programas)
             fazer == null -> Botao(if (doDia.situacao == Situacao.FEITO) "Fazer outro treino" else "Treinar mesmo assim", fundo = Color.Transparent) { trocando = true }
             fazer.itens.isEmpty() -> Botao("Adicionar exercícios") { editar(fazer) }

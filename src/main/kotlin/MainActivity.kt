@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -79,7 +80,8 @@ private fun Barra(aba: Int, trocar: (Int) -> Unit) = BoxWithConstraints(Modifier
         ABAS.forEachIndexed { i, nome ->
             val letra by animateColorAsState(if (i == aba) c.tinta else c.fraca, tween(120), label = "letra")
             Box(Modifier.weight(1f).selectable(i == aba, role = Role.Tab) { trocar(i) }, Alignment.Center) {
-                Texto(nome, 13, if (i == aba) FontWeight.SemiBold else FontWeight.Normal, letra, Modifier.padding(vertical = 15.dp))
+                // Os passos 1 e 2 da apresentação apontam para Treinos e Evolução.
+                Texto(nome, 13, if (i == aba) FontWeight.SemiBold else FontWeight.Normal, letra, Modifier.padding(vertical = 15.dp).then(if (i > 0) Modifier.alvo(i) else Modifier))
             }
         }
     }
@@ -133,6 +135,9 @@ class MainActivity : ComponentActivity() {
             var sessaoAberta by rememberSaveable { mutableStateOf<Long?>(null) }
             var exercicioAberto by rememberSaveable { mutableStateOf<String?>(null) }
             var chegando by rememberSaveable { mutableStateOf(estado.perfil == null && estado.andamento == null) }
+            // shortcut: fechar o app no meio encerra a apresentação; guardar o passo se isso fizer falta.
+            var passo by rememberSaveable { mutableIntStateOf(-1) }
+            fun irPara(p: Int) { passo = p; aba = PASSOS.getOrNull(p)?.aba ?: 0 }
             val andamento = estado.andamento
             val sessao = estado.sessoes.find { it.id == sessaoAberta }
             val feito = estado.sessoes.find { it.id == resumoDe }
@@ -216,7 +221,10 @@ class MainActivity : ComponentActivity() {
             // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
             val fundo = animateColorAsState(if (escuro) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo")
 
-            ComCores(escuro) { Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding()) {
+            val apresentando = passo >= 0 && aberta in NAS_ABAS
+            // Com a apresentação aberta, o leitor de tela fica só nela.
+            val porBaixo = if (apresentando) Modifier.clearAndSetSemantics {} else Modifier
+            ComCores(escuro) { Box { Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding().then(porBaixo)) {
                 AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState || initialState == Onde.ACHADOS) }, label = "tela") { onde ->
                     // A tela que está saindo fica como estava e não aceita toque, para um toque duplo não repetir a ação.
                     val foto = remember { arrayOf(agora) }
@@ -236,6 +244,7 @@ class MainActivity : ComponentActivity() {
                                         tela.onde == Onde.BOAS_VINDAS -> BoasVindas(tela.estado.perfil ?: Perfil(), ::mudarPerfil, ::entrar, trazer) {
                                             if (estado.perfil == null) mudarPerfil(Perfil())
                                             chegando = false
+                                            irPara(0)
                                         }
                                         tela.onde == Onde.ACHADOS && tela.naConta != null -> Achados(
                                             tela.naConta,
@@ -352,6 +361,8 @@ class MainActivity : ComponentActivity() {
                 AnimatedVisibility(aberta in NAS_ABAS, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(100))) {
                     Barra(aba.coerceAtMost(ABAS.lastIndex)) { if (aberta in NAS_ABAS) aba = it }
                 }
+            }
+                if (apresentando) Apresentacao(passo, ::irPara)
             } }
         }
     }
