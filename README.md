@@ -7,17 +7,21 @@
 
 Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet, e a conta é opcional. Parte da [Prumo](https://github.com/lucasemanuelcrc).
 
-## Recursos da versão 0.22
+## Recursos da versão 0.23
 
 - Uma tarefa por tela: a Hoje mostra o treino do dia e o botão de começar
 - Quatro perguntas na primeira abertura, que dá para pular: nome, objetivo, peso e altura e modo de cor
 - Apresentação de quatro passos depois da entrada, apontando onde fica cada coisa
+- Guia curto no primeiro treino, e a apresentação pode ser revista na Ajuda
+- Lembrete na hora que você escolher, só nos dias de treino, com Começar e Hoje não
+- Imagem do treino feito ou da sequência de semanas, para compartilhar
 - Abertura curta com o logo, telas vazias desenhadas e Ajuda e sobre no perfil
 - Treino pronto por nível (iniciante, intermediário ou avançado), ou montar o seu com dicas
 - Divisões AB, ABC, ABC 2×, ABCD, ABCDE, corpo todo, push/pull/legs ou livre
 - Dias fixos para cada treino, com sugestão, e aviso do treino que ficou para trás
 - 121 exercícios, cada um com desenho que se mexe e três frases de como fazer
-- Busca por nome, músculo e equipamento, e criação dos seus
+- Exercícios em seis partes do corpo, sem rolar para escolher, com filtro de equipamento
+- Busca por nome, músculo ou equipamento, e criação dos seus
 - Treino livre, montado na hora
 - Carga e repetições sugeridas por progressão dupla, com o porquê e no passo que você escolher para cada exercício
 - Anilhas de cada lado da barra e séries de aquecimento já calculadas
@@ -29,6 +33,7 @@ Diário de treino de musculação para Android: o que treinar hoje, quanto coloc
 - Descanso próprio para cada exercício, com mais 15 segundos num toque, a contagem na tela bloqueada e aviso no fim
 - Resumo no fim do treino, com duração, volume, recordes e a sua anotação
 - Treino em andamento salvo a cada série
+- O voltar do celular não derruba o treino, e o app pergunta antes de terminar com séries faltando, descartar ou apagar
 - Histórico em calendário, para abrir, corrigir ou apagar um treino
 - Página de cada exercício, com recorde, gráfico, todas as vezes e a sua anotação
 - Evolução da carga em cada exercício, séries por músculo e comparação entre períodos

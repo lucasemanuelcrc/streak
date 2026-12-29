@@ -135,7 +135,7 @@ fun Evolucao(e: Estado, abrir: (String) -> Unit, historico: () -> Unit, musculos
             if (id != null) {
                 val vezes = remember(e.sessoes, id) { vezes(e.sessoes, id) }
                 // As 12 semanas até a última vez, para a linha não achatar com os meses.
-                val pontos = remember(vezes) { pontos(vezes).let { p -> p.filter { it.first > p.last().first.minusWeeks(12) } } }
+                val pontos = remember(vezes) { recentes(pontos(vezes), 12) }
                 Seletor(e.nomeDe(id), Modifier.padding(top = 16.dp)) { trocando = true }
                 Grafico(pontos, unidade(vezes))
             }

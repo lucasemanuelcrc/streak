@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.rotate
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -217,6 +218,23 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
         val c = LocalCores.current
         var saindo by remember { mutableStateOf(false) }
         if (saindo) Confirmar("Descartar o treino", "Descartar", { saindo = false }, "As séries marcadas se perdem.", andamento.nome, aoConfirmar = descartar)
+        // Quantas séries do plano ainda não foram feitas; com alguma, terminar pede confirmação.
+        val faltam = itens.sumOf { (it.tipos.size - (feitas[it.exercicio] ?: 0)).coerceAtLeast(0) }
+        var terminando by remember { mutableStateOf(false) }
+        if (terminando) Confirmar(
+            "Terminar o treino", "Terminar", { terminando = false },
+            (if (faltam == 1) "Falta 1 série." else "Faltam $faltam séries.") + " O que você já fez fica salvo.", andamento.nome, cai = false, aoConfirmar = terminar,
+        )
+        // O voltar do celular não fecha o app no meio do treino sem perguntar.
+        var pausando by remember { mutableStateOf(false) }
+        val atividade = LocalActivity.current
+        BackHandler { pausando = true }
+        if (pausando) Folha({ pausando = false }) { escolher ->
+            Texto("Sair do treino?", 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+            Linha("Continuar treinando", seta = false) { escolher {} }
+            Linha("Sair e continuar depois", detalhe = "O treino fica guardado", seta = false) { escolher { atividade?.moveTaskToBack(true) } }
+            Linha("Descartar treino", seta = false) { escolher { if (andamento.series.isEmpty()) descartar() else saindo = true } }
+        }
         if (itens.isEmpty()) {
             Rolavel { Pendurado(altura, andamento.nome, "Escolha os exercícios conforme for treinando") }
             Column {
@@ -260,7 +278,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         // No fim, o fio desce por aqui.
                         Texto(if (tudoFeito) "" else andamento.nome, cor = c.fraca, modifier = Modifier.weight(1f))
-                        Icone(R.drawable.mais, "Mais opções", Modifier.offset(x = 12.dp), cor = c.fraca) { menu = true }
+                        Icone(R.drawable.mais, "Mais opções", Modifier.offset(x = 12.dp).alvo(6), cor = c.fraca) { menu = true }
                     }
                     if (!tudoFeito) {
                         Texto(e.nomeDe(item.exercicio), 38, FontWeight.SemiBold, modifier = Modifier.chega(item.exercicio))
@@ -276,7 +294,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
                     }
                 }
             }
-            if (!tudoFeito) Column(Modifier.padding(top = altura * 0.02f), Arrangement.spacedBy(altura * 0.045f)) {
+            if (!tudoFeito) Column(Modifier.padding(top = altura * 0.02f).alvo(4), Arrangement.spacedBy(altura * 0.045f)) {
                 Ajuste("carga", kg, if (exercicio?.salto == 0.0) "kg extra" else "kg", altura < 680.dp, { kg = (kg - salto).coerceAtLeast(0.0) }, { kg += salto }) { digitando = "kg" }
                 Ajuste("repetições", reps.toDouble(), "reps", altura < 680.dp, { reps = (reps - 1).coerceAtLeast(1) }, { reps++ }) { digitando = "reps" }
             }
@@ -287,7 +305,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // Do mesmo tamanho com e sem descanso, para os botões de cima não saírem do lugar.
             val aviso = avisoFaltando()
-            Box(Modifier.fillMaxWidth().heightIn(min = if (aviso == null) 88.dp else 140.dp).padding(bottom = 12.dp), Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = if (aviso == null) 88.dp else 140.dp).padding(bottom = 12.dp).alvo(7), Alignment.Center) {
                 val inteiro = if (ultimo >= 0) depoisDe(itens, andamento.series, ultimo).second else 0
                 Descanso(andamento.descansoAte, inteiro, aviso, { somar -> mudar(andamento.copy(descansoAte = if (somar == 0) 0 else andamento.descansoAte + somar * 1000)) }) {
                     if (!tudoFeito) Texto(if (tipo == Tipo.NORMAL) sugestao.porque else tipo.dica, cor = c.fraca, centro = true)
@@ -295,12 +313,13 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
                 }
             }
             if (tudoFeito) Botao("Terminar treino", fundo = LASER, aoTocar = terminar)
-            else Botao("Série feita", fundo = LASER) {
+            else Botao("Série feita", Modifier.alvo(5), fundo = LASER) {
                 val series = andamento.series + Serie(item.exercicio, kg, reps, tipo)
                 val descanso = depoisDe(itens, series, atual).second
                 toque.performHapticFeedback(HapticFeedbackType.Confirm)
                 escolhido = -1
-                mudar(andamento.copy(series = series, descansoAte = if (descanso > 0) System.currentTimeMillis() + descanso * 1000L else 0))
+                val agora = System.currentTimeMillis()
+                mudar(andamento.copy(series = series, descansoAte = if (descanso > 0) agora + descanso * 1000L else 0, primeira = if (andamento.series.isEmpty()) agora else andamento.primeira, ultima = agora))
             }
         }
 
@@ -315,7 +334,7 @@ fun Treinando(e: Estado, andamento: Andamento, mudar: (Andamento) -> Unit, salva
                 escolher { escolhido = ultimo; mudar(andamento.copy(series = andamento.series.dropLast(1), descansoAte = 0)) }
             }
             if (feitasAqui.isEmpty()) Linha("Tirar este exercício", seta = false) { escolher { escolhido = -1; mudar(andamento.copy(itens = tirar(itens, atual))) } }
-            if (andamento.series.isNotEmpty()) Linha("Terminar treino", seta = false) { escolher(terminar) }
+            if (andamento.series.isNotEmpty()) Linha("Terminar treino", seta = false) { escolher { if (faltam > 0) terminando = true else terminar() } }
             Linha("Descartar treino", seta = false) { escolher { if (andamento.series.isEmpty()) descartar() else saindo = true } }
         }
         if (ensinando && exercicio != null) FolhaComoFazer(exercicio) { ensinando = false }
@@ -461,6 +480,7 @@ fun Resumo(e: Estado, s: Sessao, anotar: (String) -> Unit, salvarNoTreino: (() -
     val minutos = (s.fim - s.inicio) / 60_000
     val recordes = remember(s.series) { recordes(s.series, e.sessoes - s) }
     var nota by rememberSaveable { mutableStateOf(s.nota) }
+    var compartilhando by rememberSaveable { mutableStateOf(false) }
     @Composable
     fun numero(rotulo: String, valor: String) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Texto(rotulo, 16, cor = c.fraca)
@@ -494,5 +514,7 @@ fun Resumo(e: Estado, s: Sessao, anotar: (String) -> Unit, salvarNoTreino: (() -
             Pilula("Salvar no treino", aoTocar = salvarNoTreino)
         }
         Botao("Concluir", aoTocar = fechar)
+        Toque("Compartilhar") { compartilhando = true }
     }
+    if (compartilhando) FolhaCompartilhar(e, s) { compartilhando = false }
 }

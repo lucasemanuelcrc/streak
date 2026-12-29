@@ -306,13 +306,30 @@ private fun DrawScope.quadro(m: Movimento, desenho: DrawScope.() -> Unit) = with
     m.ini["escala"]?.first()?.let { scale(it, it, Offset(100f, 98f)) }
 }, desenho)
 
-/** Uma posição do movimento, pequena, para reconhecer o exercício numa lista. */
+/** O caminho do peso, do começo ao fim. */
+private fun caminho(m: Movimento) = if ("parado" in m.ini) emptyList() else List(25) { m.alvo(corpos(m.em(it / 24f), m.frente)) }
+
+/** O começo em claro, a posição [v] em escuro e o caminho do peso em verde. */
+private fun DrawScope.inteiro(m: Movimento, v: Valores, equipamento: Equipamento, c: Cores, caminho: List<Offset>) {
+    val atras = lerp(c.tinta, c.fundo, 0.5f)
+    val sombra = lerp(c.fundo, c.tinta, 0.17f)
+    cenario(m, lerp(c.fundo, c.tinta, 0.12f))
+    pessoa(m, m.ini, equipamento, sombra, sombra, c.fundo)
+    pessoa(m, v, equipamento, c.tinta, atras, c.fundo)
+    if (caminho.isNotEmpty()) {
+        fio(caminho, 4f, LASER)
+        drawCircle(LASER, 5.5f, m.alvo(corpos(v, m.frente)))
+    }
+}
+
+/** Uma posição do movimento, pequena, para reconhecer o exercício numa lista. Com [completa], o movimento parado inteiro. */
 @Composable
-fun Miniatura(figura: String, equipamento: Equipamento, modifier: Modifier = Modifier) {
+fun Miniatura(figura: String, equipamento: Equipamento, modifier: Modifier = Modifier, completa: Boolean = false) {
     val c = LocalCores.current
     val m = remember(figura) { movimento(figura) }
     Canvas(modifier) {
         quadro(m) {
+            if (completa) return@quadro inteiro(m, m.em(1f), equipamento, c, caminho(m))
             cenario(m, lerp(c.fundo, c.tinta, 0.16f))
             // Quando o fim esconde os braços na frente do corpo, o começo diz mais.
             pessoa(m, if ((m.fim["lb"]?.first() ?: 1f) < 0f) m.ini else m.fim, equipamento, c.tinta, lerp(c.tinta, c.fundo, 0.5f), c.fundo)
@@ -325,7 +342,7 @@ fun Miniatura(figura: String, equipamento: Equipamento, modifier: Modifier = Mod
 fun Figura(figura: String, equipamento: Equipamento, modifier: Modifier = Modifier) {
     val c = LocalCores.current
     val m = remember(figura) { movimento(figura) }
-    val caminho = remember(m) { if ("parado" in m.ini) emptyList() else List(25) { m.alvo(corpos(m.em(it / 24f), m.frente)) } }
+    val caminho = remember(m) { caminho(m) }
     val instante = remember { Animatable(1f) }
     var vez by remember { mutableIntStateOf(0) }
     LaunchedEffect(vez) {
@@ -336,17 +353,7 @@ fun Figura(figura: String, equipamento: Equipamento, modifier: Modifier = Modifi
     }
     Canvas(modifier.clip(RoundedCornerShape(24.dp)).clickable(onClickLabel = "Repetir o movimento") { vez++ }.semantics { contentDescription = "Desenho do movimento" }) {
         val v = m.em(instante.value)
-        quadro(m) {
-            val atras = lerp(c.tinta, c.fundo, 0.5f)
-            val sombra = lerp(c.fundo, c.tinta, 0.17f)
-            cenario(m, lerp(c.fundo, c.tinta, 0.12f))
-            pessoa(m, m.ini, equipamento, sombra, sombra, c.fundo)
-            pessoa(m, v, equipamento, c.tinta, atras, c.fundo)
-            if (caminho.isNotEmpty()) {
-                fio(caminho, 4f, LASER)
-                drawCircle(LASER, 5.5f, m.alvo(corpos(v, m.frente)))
-            }
-        }
+        quadro(m) { inteiro(m, v, equipamento, c, caminho) }
     }
 }
 

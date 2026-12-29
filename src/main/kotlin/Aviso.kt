@@ -44,7 +44,7 @@ object Aviso {
     private fun alarmes(c: Context) = c.getSystemService(AlarmManager::class.java)
     fun notificacoes(c: Context): NotificationManager = c.getSystemService(NotificationManager::class.java)
     fun naHoraExata(c: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes(c).canScheduleExactAlarms()
-    fun limpar(c: Context) = notificacoes(c).run { cancel(1); cancel(2); cancel(3); cancel(4); cancel(5) }
+    fun limpar(c: Context) = notificacoes(c).run { cancel(1); cancel(2); cancel(3); cancel(4); cancel(5); cancel(AVISO_DO_TREINO) }
     fun abrir(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_IMMUTABLE)
 
     /** A contagem até [ate] numa notificação sem som, que também aparece na tela bloqueada. Quem conta é o Android. */
@@ -66,6 +66,9 @@ object Aviso {
     fun lembrar(c: Context, horas: Int) {
         marcar(c, HoraDaAgua::class.java, if (horas > 0) proximoLembrete(LocalDateTime.now(), horas).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else 0)
     }
+
+    /** Agenda o próximo lembrete do treino. Toca todo dia; quem decide se há o que dizer é [HoraDoTreino]. */
+    fun lembrarTreino(c: Context, p: Perfil?) = marcar(c, HoraDoTreino::class.java, p?.treinoHora?.let { proximaHora(LocalDateTime.now(), it / 60, it % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() } ?: 0)
 
     /** Agenda o lembrete diário de creatina e o de whey, no lugar do que estava agendado. */
     fun lembrarSuplementos(c: Context, p: Perfil?) = Suplemento.entries.forEach { q ->
@@ -98,7 +101,7 @@ class HoraDaAgua : BroadcastReceiver() {
                 val horas = e.perfil?.lembrete ?: 0
                 Aviso.lembrar(c, horas)
                 // Só ao ligar o celular ou atualizar o app, que esquecem o que estava agendado.
-                if (intent.action != null) Aviso.lembrarSuplementos(c, e.perfil)
+                if (intent.action != null) { Aviso.lembrarSuplementos(c, e.perfil); Aviso.lembrarTreino(c, e.perfil) }
                 val falta = LocalDate.now().let { e.metaDeAgua(it) - e.aguaDe(it) }
                 if (horas == 0 || falta <= 0 || intent.action != null) return@thread
                 val n = Aviso.notificacoes(c)

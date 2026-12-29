@@ -7,11 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -80,6 +76,12 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
     var arquivados by remember { mutableStateOf(false) }
     var apagando by remember { mutableStateOf<Programa?>(null) }
     val programa = e.ativo
+    // Quem cria um treino e volta sem mexer não deixa um vazio na lista.
+    var criado by rememberSaveable { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        e.treinos.find { it.id == criado && it.intocado() }?.let { mudar(e.copy(treinos = e.treinos - it)) }
+        criado = 0
+    }
 
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Titulo("Treinos")
@@ -100,6 +102,7 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
             val ordem = (treinos.maxOfOrNull { it.ordem } ?: -1) + 1
             val t = Treino(novoId(), programa.id, ('A' + ordem % 26).toString(), ordem)
             mudar(e.copy(treinos = e.treinos + t))
+            criado = t.id
             abrir(t)
         }
     }
@@ -390,57 +393,4 @@ fun Mini(x: Exercicio?, ver: (() -> Unit)? = null) {
     val area = Modifier.size(52.dp)
     if (x == null || como == null) return Spacer(area)
     Miniatura(como.figura, x.equipamento, if (ver == null) area else area.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Como fazer", role = Role.Button, onClick = ver).semantics { contentDescription = "Como fazer ${x.nome}" })
-}
-
-@Composable
-fun Buscar(e: Estado, jaTem: List<String>, criar: (Exercicio) -> Unit, voltar: () -> Unit, adicionar: (List<String>) -> Unit) = Column {
-    BackHandler(onBack = voltar) // aqui, porque o cabeçalho sai da lista ao rolar
-    var texto by rememberSaveable { mutableStateOf("") }
-    var musculo by rememberSaveable { mutableStateOf<Musculo?>(null) }
-    var equipamento by rememberSaveable { mutableStateOf<Equipamento?>(null) }
-    var marcados by remember { mutableStateOf(emptyList<String>()) }
-    var vendo by remember { mutableStateOf<Exercicio?>(null) }
-    vendo?.let { FolhaComoFazer(it) { vendo = null } }
-
-    Box(Modifier.weight(1f)) {
-        val novo = texto.trim()
-        val achados = remember(e.proprios, jaTem, musculo, equipamento, novo) {
-            e.catalogo.filter { it.id !in jaTem && (musculo == null || it.musculo == musculo) && (equipamento == null || it.equipamento == equipamento) && semAcento(novo) in semAcento(it.nome) }
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
-            item { Cabecalho("Exercícios", voltar) }
-            item { Campo(texto, "Buscar ou criar") { texto = it } }
-            item {
-                Row(Modifier.padding(vertical = 10.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                    Musculo.entries.forEach { Pilula(it.nome, marcada = it == musculo) { musculo = if (it == musculo) null else it } }
-                }
-            }
-            item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                    Equipamento.entries.forEach { Pilula(it.nome, marcada = it == equipamento) { equipamento = if (it == equipamento) null else it } }
-                }
-            }
-
-            val m = musculo
-            val q = equipamento
-            if (novo.isNotEmpty() && e.catalogo.none { semAcento(it.nome) == semAcento(novo) }) item {
-                if (m == null || q == null) Texto("Para criar “$novo”, marque o músculo e o equipamento acima.", 13, cor = LocalCores.current.fraca, modifier = Modifier.padding(top = 12.dp))
-                else Pilula("Criar “$novo”", Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    val x = Exercicio(novo, m, if (q == Equipamento.CORPO) 0.0 else 2.5, q, "u${novoId()}")
-                    criar(x)
-                    marcados = marcados + x.id
-                    texto = ""
-                }
-            }
-            achados.groupBy { it.musculo }.forEach { (grupo, lista) ->
-                item(grupo) { Box(Modifier.padding(top = 24.dp)) { Etiqueta(grupo.nome) } }
-                items(lista, { it.id }, { "exercicio" }) {
-                    val marcado = it.id in marcados
-                    Linha(it.nome, seta = false, marcada = marcado, antes = { Mini(it) { vendo = it } }) { marcados = if (marcado) marcados - it.id else marcados + it.id }
-                }
-            }
-        }
-    }
-    // Fixo embaixo: a lista é longa e o botão não pode sumir ao rolar.
-    if (marcados.isNotEmpty()) Botao("Adicionar ${marcados.size}", Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) { adicionar(marcados) }
 }

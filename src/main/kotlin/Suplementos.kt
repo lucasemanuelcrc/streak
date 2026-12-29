@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +43,7 @@ fun TelaSuplementos(e: Estado, aba: Int, trocar: (Int) -> Unit, mudar: (Estado) 
         Cabecalho("Suplementos", voltar, encolher = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // O lugar dos dois fica guardado mesmo vazio: o título não se mexe de uma aba para outra.
-                Box(Modifier.width(76.dp)) {
+                Box(Modifier.width(70.dp * LocalDensity.current.fontScale)) {
                     if (temDesfazer) Toque("Desfazer") { mudar(if (qual == null) e.semOUltimoCopo(hoje) else e.desfazer(qual, hoje)) }
                 }
                 // Whey desligado não tem o que ajustar.

@@ -245,7 +245,7 @@ fun recordeDeSemanas(dias: Set<LocalDate>, meta: Int): Int {
 }
 
 /** O próximo [hora]:00 depois de [agora]. */
-fun proximaHora(agora: LocalDateTime, hora: Int): LocalDateTime = agora.toLocalDate().atTime(hora, 0).let { if (it > agora) it else it.plusDays(1) }
+fun proximaHora(agora: LocalDateTime, hora: Int, minuto: Int = 0): LocalDateTime = agora.toLocalDate().atTime(hora, minuto).let { if (it > agora) it else it.plusDays(1) }
 
 /** A data das três rodas, ajeitada para existir: 31 de fevereiro vira o último dia do mês, e o futuro vira hoje. */
 fun dataDe(dia: Int, mes: Int, ano: Int, hoje: LocalDate): LocalDate =
@@ -353,6 +353,18 @@ fun sugerir(item: Item, salto: Double, anterior: List<Serie>): Sugestao {
 
 fun segunda(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
+/** Os três números do cartão de compartilhar, cada um com o que ele é. Sem carga, contam as repetições. */
+fun numerosDoTreino(s: Sessao): List<Pair<String, String>> {
+    val minutos = (s.fim - s.inicio) / 60_000
+    val series = s.series.filter { it.tipo != Tipo.AQUECIMENTO }
+    val carga = volume(s.series)
+    return listOf(
+        if (minutos < 60) "$minutos" to "minutos" else "%d:%02d".format(minutos / 60, minutos % 60) to "horas",
+        if (carga > 0) "%,.0f".format(BR, carga) to "kg no total" else "${series.sumOf { it.reps }}" to "repetições",
+        "${series.size}" to if (series.size == 1) "série" else "séries",
+    )
+}
+
 /** Semanas seguidas com pelo menos um treino. A semana atual ainda vazia não quebra a sequência. */
 fun sequencia(dias: Collection<LocalDate>, hoje: LocalDate): Int {
     val semanas = dias.map(::segunda).toSet()
@@ -369,6 +381,47 @@ fun minutos(itens: List<Item>): Int {
     return maxOf(5, Math.round(segundos / 300f) * 5)
 }
 
+/**
+ * De quando a quando vale o treino: mais de uma hora parado antes da primeira série ou depois da última não conta.
+ * shortcut: uma pausa longa no meio ainda conta; guardar as pausas se isso aparecer.
+ */
+fun tempoDoTreino(inicio: Long, primeira: Long, ultima: Long, agora: Long): Pair<Long, Long> {
+    val folga = 60 * 60_000L
+    return (if (primeira - inicio > folga) primeira else inicio) to (if (ultima > 0 && agora - ultima > folga) ultima else agora)
+}
+
+/** Todas as palavras, em qualquer ordem, no nome, no músculo ou no equipamento, sem ligar para acento. */
+fun casa(x: Exercicio, busca: String): Boolean {
+    val onde = semAcento("${x.nome} ${x.musculo.nome} ${x.equipamento.nome}")
+    return semAcento(busca).split(' ').all { it in onde }
+}
+
+/** Onde cada palavra da [busca] aparece no [nome], para destacar. */
+fun grifos(nome: String, busca: String): List<IntRange> {
+    val base = semAcento(nome)
+    if (base.length != nome.length) return emptyList() // as posições não bateriam
+    return semAcento(busca).split(' ').filter { it.isNotEmpty() }.mapNotNull { p -> base.indexOf(p).takeIf { it >= 0 }?.let { it until it + p.length } }
+}
+
+/** Os doze músculos em seis partes: dá para escolher sem rolar. */
+enum class Regiao(val nome: String, val musculos: List<Musculo>) {
+    PEITO("Peito", listOf(Musculo.PEITO)),
+    COSTAS("Costas", listOf(Musculo.COSTAS)),
+    OMBROS("Ombros", listOf(Musculo.OMBROS)),
+    BRACOS("Braços", listOf(Musculo.BICEPS, Musculo.TRICEPS, Musculo.ANTEBRACO)),
+    PERNAS("Pernas", listOf(Musculo.PERNAS, Musculo.POSTERIOR, Musculo.GLUTEOS, Musculo.ADUTORES, Musculo.PANTURRILHA)),
+    ABDOMEN("Abdômen", listOf(Musculo.ABDOMEN)),
+}
+
+/** Há algum aviso ligado? Numa cópia trazida para outro celular, ele precisa da permissão daqui. */
+fun Perfil.temAviso() = lembrete > 0 || creatinaHora != null || usaWhey && wheyHora != null || treinoHora != null
+
+/** Os pontos das [semanas] até o último, e nunca menos de 8 se houver: depois de uma pausa longa a linha não some. */
+fun recentes(pontos: List<Pair<LocalDate, Double>>, semanas: Long): List<Pair<LocalDate, Double>> {
+    val desde = pontos.lastOrNull()?.first?.minusWeeks(semanas) ?: return pontos
+    return pontos.takeLast(maxOf(pontos.count { it.first > desde }, 8))
+}
+
 /** O que a linha do exercício diz, em uma frase. */
 fun frase(pontos: List<Pair<LocalDate, Double>>, unidade: String): String {
     if (pontos.size < 2) return "A linha aparece na próxima vez"
@@ -382,6 +435,9 @@ fun frase(pontos: List<Pair<LocalDate, Double>>, unidade: String): String {
 private val LETRA = Regex("([A-Z])(?:\\s*[·:–-]\\s*(.+))?")
 
 /** A letra do treino: a do começo do nome ("A · Peito") ou, sem ela, a da posição no programa. */
+/** Criado em "+ Novo treino" e deixado como nasceu: sem exercício, sem dia e sem nome. */
+fun Treino.intocado() = itens.isEmpty() && dias == 0 && nome == ('A' + ordem % 26).toString()
+
 fun Treino.letra() = LETRA.matchEntire(nome)?.groupValues?.get(1) ?: ('A' + ordem % 26).toString()
 
 /** O nome sem a letra. Se o nome é só a letra, diz os músculos que o treino mais trabalha. */

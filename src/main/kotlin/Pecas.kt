@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,7 +93,7 @@ fun Cabecalho(titulo: String, voltar: () -> Unit, encolher: Boolean = false, aca
         else Text(
             titulo, Modifier.weight(1f).offset(x = (-20).dp), color = LocalCores.current.tinta, fontSize = tamanho.sp, fontWeight = FontWeight.SemiBold, fontFamily = SORA,
             letterSpacing = (-tamanho * 0.04f).sp, maxLines = 1, softWrap = false,
-            onTextLayout = { if (it.didOverflowWidth && tamanho > 18) tamanho-- },
+            onTextLayout = { if (it.didOverflowWidth && tamanho > 11) tamanho-- },
         )
         acao()
     }
@@ -129,18 +131,30 @@ fun Seletor(texto: String, modifier: Modifier = Modifier, aoTocar: () -> Unit) =
 
 /** Uma linha de lista que abre outra coisa. */
 @Composable
-fun Linha(rotulo: String, valor: String = "", detalhe: String = "", seta: Boolean = true, marcada: Boolean = false, antes: @Composable () -> Unit = {}, aoTocar: () -> Unit) {
+fun Linha(
+    rotulo: String, valor: String = "", detalhe: String = "", seta: Boolean = true, marcada: Boolean = false, antes: @Composable () -> Unit = {},
+    /** O que se buscou: aparece em verde dentro do [rotulo]. */
+    grifo: String = "", depois: @Composable () -> Unit = {}, aoTocar: () -> Unit,
+) {
     val c = LocalCores.current
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = aoTocar)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             antes()
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Texto(rotulo, 16)
+                if (grifo.isEmpty()) Texto(rotulo, 16)
+                else Text(
+                    buildAnnotatedString {
+                        append(rotulo)
+                        grifos(rotulo, grifo).forEach { addStyle(SpanStyle(color = c.verde, fontWeight = FontWeight.SemiBold), it.first, it.last + 1) }
+                    },
+                    color = c.tinta, fontSize = 16.sp, fontFamily = SORA, lineHeight = 22.sp,
+                )
                 if (detalhe.isNotEmpty()) Texto(detalhe, 13, cor = c.fraca)
             }
             if (valor.isNotEmpty()) Texto(valor, cor = c.fraca)
             if (marcada) Image(painterResource(R.drawable.certo), "Escolhido", colorFilter = ColorFilter.tint(c.verde))
             if (seta) Image(painterResource(R.drawable.seta), null, colorFilter = ColorFilter.tint(c.fraca))
+            depois()
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.borda))
     }

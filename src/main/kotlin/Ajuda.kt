@@ -20,7 +20,7 @@ private val PERGUNTAS_COMUNS = listOf(
 private const val PROBLEMA = "https://github.com/lucasemanuelcrc/streak/issues/new"
 
 @Composable
-fun AjudaESobre(voltar: () -> Unit) = Pagina {
+fun AjudaESobre(rever: () -> Unit, voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
     val contexto = LocalContext.current
     var aberta by rememberSaveable { mutableIntStateOf(-1) }
@@ -40,6 +40,7 @@ fun AjudaESobre(voltar: () -> Unit) = Pagina {
     Column {
         Linha("Relatar um problema") { abrir(PROBLEMA) }
         Linha("Política de privacidade") { abrir(POLITICA) }
+        Linha("Ver a apresentação", aoTocar = rever)
     }
     val versao = remember { contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName }
     Texto("Streak $versao. O app ajuda a registrar e não substitui um profissional de educação física.", 13, cor = c.fraca, modifier = Modifier.padding(top = 16.dp))

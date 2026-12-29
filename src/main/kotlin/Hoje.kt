@@ -93,13 +93,14 @@ fun Hoje(
     }
 
     Column {
-        when {
-            e.programas.isEmpty() -> Botao("Criar programa", Modifier.alvo(0), aoTocar = criar)
+        // O botão do dia, qualquer que seja, é o primeiro alvo da apresentação.
+        Box(Modifier.alvo(0)) { when {
+            e.programas.isEmpty() -> Botao("Criar programa", aoTocar = criar)
             programa == null -> Botao("Escolher programa", aoTocar = programas)
             fazer == null -> Botao(if (doDia.situacao == Situacao.FEITO) "Fazer outro treino" else "Treinar mesmo assim", fundo = Color.Transparent) { trocando = true }
             fazer.itens.isEmpty() -> Botao("Adicionar exercícios") { editar(fazer) }
             else -> Botao("Começar") { comecar(fazer) }
-        }
+        } }
         when {
             programa == null -> Toque("Treino livre") { comecar(null) }
             fazer != null -> Toque("Outro treino") { trocando = true }

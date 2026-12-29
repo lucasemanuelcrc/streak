@@ -20,6 +20,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Só para entregar ao outro app a imagem que você mandou compartilhar. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.cartao" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/cartao" />
+        </provider>
         <receiver android:name=".FimDoDescanso" android:exported="false" />
         <receiver android:name=".HoraDaAgua" android:exported="false">
             <intent-filter>
@@ -28,6 +32,7 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".HoraDoSuplemento" android:exported="false" />
+        <receiver android:name=".HoraDoTreino" android:exported="false" />
         <receiver android:name=".Atalho" android:exported="false" android:label="Treino do dia">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

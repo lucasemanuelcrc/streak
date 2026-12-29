@@ -16,8 +16,9 @@ fun TelaCorpo(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaCh
     var parte by rememberSaveable { mutableStateOf(Parte.PESO) }
     var trocando by remember { mutableStateOf(false) }
     var anotando by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var apagando by remember { mutableStateOf<Medida?>(null) }
     val feitas = remember(e.medidas, parte) { e.medidas.filter { it.parte == parte } }
-    val pontos = remember(feitas) { feitas.filter { it.dia > feitas.last().dia.minusWeeks(26) }.map { it.dia to it.valor } }
+    val pontos = remember(feitas) { recentes(feitas.map { it.dia to it.valor }, 26) }
 
     Box(Modifier.padding(top = 20.dp)) { Cabecalho("Seu corpo", voltar) }
     Rolavel {
@@ -33,6 +34,9 @@ fun TelaCorpo(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaCh
     }
     Botao(if (parte == Parte.PESO) "Anotar o peso de hoje" else "Anotar a medida de hoje", Modifier.padding(top = 12.dp)) { anotando = LocalDate.now() }
 
+    apagando?.let { m ->
+        Confirmar("Apagar a medida", "Apagar", { apagando = null }, "Não dá para desfazer.", "${num(m.valor)} ${m.parte.unidade}") { mudar(e.semMedida(m)) }
+    }
     if (trocando) Folha({ trocando = false }) { escolher ->
         Parte.entries.forEach { p ->
             val ultima = e.medidas.lastOrNull { it.parte == p }
@@ -54,7 +58,7 @@ fun TelaCorpo(e: Estado, mudar: (Estado) -> Unit, voltar: () -> Unit) = PaginaCh
                 else if (valor == null) Texto("Use um valor entre ${num(parte.faixa.start)} e ${num(parte.faixa.endInclusive)} ${parte.unidade}.", 13, centro = true)
             }
             Botao("Salvar", ativo = valor != null, aoTocar = salvar)
-            if (desse != null) Toque("Apagar") { escolher { mudar(e.semMedida(desse)) } }
+            if (desse != null) Toque("Apagar") { escolher { apagando = desse } }
         }
     }
 }

@@ -57,11 +57,15 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, conta: @Composable () -> U
     val context = LocalContext.current
     var aberta by rememberSaveable { mutableStateOf("") }
     Cabecalho("Configurações", voltar)
+    // Fora da folha, para o pedido da permissão não se perder quando ela fecha.
+    val faltando = avisoFaltando()
 
     Spacer(Modifier.height(8.dp))
     Etiqueta("treino")
     Column {
         Linha("Descanso padrão", tempo(p.descanso)) { aberta = "descanso" }
+        Linha("Lembrete do treino", p.treinoHora?.let(::horario) ?: "Não") { aberta = "lembrete" }
+        if (p.treinoHora != null && faltando != null) Linha("Permitir os avisos", aoTocar = faltando.second)
         Linha("Perguntar quantas repetições sobraram", if (p.esforco) "Sim" else "Não", seta = false) { mudar(p.copy(esforco = !p.esforco)) }
     }
     Spacer(Modifier.height(16.dp))
@@ -75,6 +79,20 @@ fun Configuracoes(p: Perfil, mudar: (Perfil) -> Unit, conta: @Composable () -> U
 
     val fechar = { aberta = "" }
     when (aberta) {
+        "lembrete" -> Folha(fechar) { escolher ->
+            // Nada muda antes de salvar.
+            var hora by remember { mutableIntStateOf((p.treinoHora ?: (18 * 60)) / 60) }
+            var quarto by remember { mutableIntStateOf((p.treinoHora ?: 0) % 60 / 15) }
+            Texto("Lembrete do treino", 22, FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), centro = true)
+            Texto("Só nos dias em que você treina", 15, cor = c.fraca, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp), centro = true)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp)) {
+                Roda("hora", (0..23).map { "$it" }, hora, { hora = it }, Modifier.weight(1f))
+                Roda("minuto", listOf("00", "15", "30", "45"), quarto, { quarto = it }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(32.dp))
+            Botao("Salvar") { escolher { mudar(p.copy(treinoHora = hora * 60 + quarto * 15)); faltando?.second?.invoke() } }
+            if (p.treinoHora != null) Toque("Não lembrar") { escolher { mudar(p.copy(treinoHora = null)) } }
+        }
         "tema" -> Folha(fechar) { escolher ->
             Texto("Aparência", 22, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 16.dp))
             Tema.entries.forEach { Linha(it.nome, seta = false, marcada = it == (p.tema ?: Tema.CLARO)) { escolher { mudar(p.copy(tema = it)) } } }

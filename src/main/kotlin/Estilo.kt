@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -153,13 +154,13 @@ fun Botao(texto: String, modifier: Modifier = Modifier, ativo: Boolean = true, f
 }
 
 @Composable
-fun Pilula(texto: String, modifier: Modifier = Modifier, marcada: Boolean = false, aoTocar: () -> Unit) {
+fun Pilula(texto: String, modifier: Modifier = Modifier, marcada: Boolean = false, folga: Dp = 24.dp, aoTocar: () -> Unit) {
     val c = LocalCores.current
     val marca by animateFloatAsState(if (marcada) 1f else 0f, tween(150), label = "marca")
     Box(
         modifier.heightIn(min = 48.dp)
             .clickable(null, AoApertar(if (marcada) c.fundo else c.tinta), role = Role.Button, onClick = aoTocar)
-            .background(c.tinta.copy(alpha = marca), CircleShape).border(1.dp, c.borda, CircleShape).padding(horizontal = 24.dp, vertical = 8.dp),
+            .background(c.tinta.copy(alpha = marca), CircleShape).border(1.dp, c.borda, CircleShape).padding(horizontal = folga, vertical = 8.dp),
         Alignment.Center,
     ) { Texto(texto, 14, cor = lerp(c.tinta, c.fundo, marca)) }
 }

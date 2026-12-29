@@ -260,7 +260,7 @@ private val ALTURA_DA_RODA = 56.dp
 
 /** Uma coluna que rola e para num item: o do meio é o escolhido. Também dá para tocar. */
 @Composable
-private fun Roda(nome: String, itens: List<String>, escolhido: Int, mudar: (Int) -> Unit, modifier: Modifier) {
+fun Roda(nome: String, itens: List<String>, escolhido: Int, mudar: (Int) -> Unit, modifier: Modifier) {
     val c = LocalCores.current
     val lista = rememberLazyListState(escolhido)
     val escopo = rememberCoroutineScope()
@@ -379,7 +379,9 @@ fun MeuPerfil(p: Perfil, mudar: (Perfil) -> Unit, voltar: () -> Unit) = Pagina {
         Linha("Nascimento", p.nascimento?.format(DIA_MES_ANO).orEmpty()) { editando = "data" }
         Linha("Foto", if (p.foto == null) "Escolher" else "Trocar", aoTocar = fotos.escolher)
         fotos.ajustar?.let { Linha("Ajustar a foto", aoTocar = it) }
-        if (p.foto != null) Linha("Tirar a foto", seta = false) { apagarOriginais(contexto); mudar(p.copy(foto = null)) }
+        var tirando by remember { mutableStateOf(false) }
+        if (p.foto != null) Linha("Tirar a foto", seta = false) { tirando = true }
+        if (tirando) Confirmar("Tirar a foto", "Tirar", { tirando = false }, "A imagem continua na galeria do celular.") { apagarOriginais(contexto); mudar(p.copy(foto = null)) }
         if (falhou) Texto("Não consegui abrir essa imagem.", 13)
     }
     Spacer(Modifier.height(16.dp))

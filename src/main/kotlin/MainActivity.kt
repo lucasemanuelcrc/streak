@@ -1,5 +1,9 @@
 package app.streak
 
+import java.time.ZoneId
+import java.time.Instant
+import androidx.activity.compose.BackHandler
+import android.Manifest
 import android.app.UiModeManager
 import android.content.Intent
 import android.graphics.Color.TRANSPARENT
@@ -93,6 +97,12 @@ class MainActivity : ComponentActivity() {
     /** A aba dos Suplementos que uma notificação pediu, e se o botão dela já disse que tomou. */
     private var quer by mutableStateOf<Pair<Int, Boolean>?>(null)
 
+    /** O que o aviso do treino pediu: começar (verdadeiro) ou pular o dia. */
+    private var querTreino by mutableStateOf<Boolean?>(null)
+
+    // Reaberto pela lista de recentes, o Android entrega o pedido antigo de novo: esse não vale.
+    private fun doTreino(i: Intent) = if (i.hasExtra(COMECAR) && i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) i.getBooleanExtra(COMECAR, false) else null
+
     private fun pedido(i: Intent): Pair<Int, Boolean>? = when {
         i.getBooleanExtra(AGUA, false) -> 0 to false
         i.hasExtra(ABA) -> i.getIntExtra(ABA, 0) to i.getBooleanExtra(TOMEI, false)
@@ -103,9 +113,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val cofre = Cofre(this)
         estado = cofre.ler()
-        if (savedInstanceState == null) quer = pedido(intent)
+        if (savedInstanceState == null) { quer = pedido(intent); querTreino = doTreino(intent) }
         estado.perfil?.lembrete?.let { if (it > 0) Aviso.lembrar(this, it) }
         Aviso.lembrarSuplementos(this, estado.perfil)
+        Aviso.lembrarTreino(this, estado.perfil)
         Atalho.desenhar(this, estado)
         Nuvem.ligar(this)
         fun mudar(novo: Estado) {
@@ -116,6 +127,7 @@ class MainActivity : ComponentActivity() {
             if (lembrete != (estado.perfil?.lembrete ?: 0)) Aviso.lembrar(this, lembrete)
             fun horas(p: Perfil?) = Triple(p?.creatinaHora, p?.wheyHora, p?.usaWhey)
             if (horas(novo.perfil) != horas(estado.perfil)) Aviso.lembrarSuplementos(this, novo.perfil)
+            if (novo.perfil?.treinoHora != estado.perfil?.treinoHora) Aviso.lembrarTreino(this, novo.perfil)
             val doDia = novo.programas !== estado.programas || novo.treinos !== estado.treinos || novo.sessoes !== estado.sessoes
             estado = novo
             if (doDia) Atalho.desenhar(this, novo)
@@ -137,9 +149,19 @@ class MainActivity : ComponentActivity() {
             var chegando by rememberSaveable { mutableStateOf(estado.perfil == null && estado.andamento == null) }
             // shortcut: fechar o app no meio encerra a apresentação; guardar o passo se isso fizer falta.
             var passo by rememberSaveable { mutableIntStateOf(-1) }
-            fun irPara(p: Int) { passo = p; aba = PASSOS.getOrNull(p)?.aba ?: 0 }
+            fun irPara(p: Int) { passo = p; aba = passosDoApp(false).getOrNull(p)?.aba ?: 0 }
+            // O guia do treino aparece uma vez só, e para quem ainda não terminou nenhum. Sem nada anotado, vale essa regra.
+            val vistos = remember { getSharedPreferences("apresentacao", MODE_PRIVATE) }
+            var guiaVisto by remember { mutableStateOf(vistos.all["guia"] as Boolean?) }
+            var descansoVisto by remember { mutableStateOf(vistos.all["descanso"] as Boolean?) }
+            var passoTreino by rememberSaveable { mutableIntStateOf(0) }
+            fun anotar(guia: Boolean? = guiaVisto, descanso: Boolean? = descansoVisto) {
+                guiaVisto = guia
+                descansoVisto = descanso
+                vistos.edit().apply { guia?.let { putBoolean("guia", it) }; descanso?.let { putBoolean("descanso", it) } }.apply()
+            }
             // Só ao abrir do zero. Com treino em andamento ou vindo de um aviso, vai direto; na primeira vez, a entrada já tem o desenho.
-            var abrindo by remember { mutableStateOf(savedInstanceState == null && estado.perfil != null && estado.andamento == null && quer == null) }
+            var abrindo by remember { mutableStateOf(savedInstanceState == null && estado.perfil != null && estado.andamento == null && quer == null && querTreino == null) }
             val andamento = estado.andamento
             val sessao = estado.sessoes.find { it.id == sessaoAberta }
             val feito = estado.sessoes.find { it.id == resumoDe }
@@ -175,6 +197,12 @@ class MainActivity : ComponentActivity() {
                         .onSuccess { achado = it }
                         .onFailure { recado = it.message.takeIf { m -> m == MAIS_NOVA } ?: "Este arquivo não é uma cópia do Streak." }
                 }
+            }
+            // Trazer uma cópia liga os avisos dela sem passar pela tela que pede a permissão.
+            val pedirAviso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+            fun pedirSePreciso(p: Perfil?) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && p?.temAviso() == true && !Aviso.notificacoes(this@MainActivity).areNotificationsEnabled())
+                    pedirAviso.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             // A cópia que já estava na conta, enquanto você escolhe se traz.
             var naConta by remember { mutableStateOf<Estado?>(null) }
@@ -218,14 +246,33 @@ class MainActivity : ComponentActivity() {
                 if (aberta in NAS_ABAS || aberta == Onde.AGUA) { abaSuplemento = qual; pagina = Onde.AGUA }
                 quer = null
             }
+            // Os botões do aviso do treino. Se o dia já mudou de situação, o app só abre.
+            LaunchedEffect(querTreino) {
+                val comecarJa = querTreino ?: return@LaunchedEffect
+                querTreino = null
+                val hoje = LocalDate.now()
+                val dia = estado.doDia(hoje)
+                val treino = dia.fazer
+                val programa = estado.ativo
+                if (chegando || estado.andamento != null || dia.situacao != Situacao.TREINO || treino == null || programa == null) return@LaunchedEffect
+                // Sai do que estiver aberto, para o app mostrar o treino ou a Hoje.
+                resumoDe = null; exercicioAberto = null; sessaoAberta = null; treinoAberto = null; pagina = null; aba = 0
+                if (!comecarJa) mudar(estado.copy(programas = estado.programas.map { if (it.id == programa.id) it.copy(pulados = it.pulados.filter { d -> d >= hoje.minusDays(7) } + hoje) else it }))
+                else if (treino.itens.isNotEmpty()) comecar(treino)
+            }
             val agora = Tela(aberta, estado, andamento, feito, treino, sessao, exercicioAberto, itensFeitos, naConta)
             val guardado = rememberSaveableStateHolder()
             // Lido só ao desenhar: a troca de cor não refaz as telas a cada quadro.
             val fundo = animateColorAsState(if (escuro) ESCURO.fundo else CLARO.fundo, tween(250), label = "fundo")
 
             val apresentando = passo >= 0 && aberta in NAS_ABAS
+            // Nas outras abas, o voltar do Android leva para a Hoje em vez de fechar o app.
+            BackHandler(aberta in NAS_ABAS && pagina == null && aba > 0 && !apresentando) { aba = 0 }
             // Com a apresentação aberta, o leitor de tela fica só nela.
-            val porBaixo = if (apresentando || abrindo) Modifier.clearAndSetSemantics {} else Modifier
+            val treinando = aberta == Onde.TREINANDO && andamento?.itens?.isNotEmpty() == true
+            val guiando = treinando && !(guiaVisto ?: estado.sessoes.isNotEmpty())
+            val descansando = treinando && !guiando && !(descansoVisto ?: estado.sessoes.isNotEmpty()) && andamento!!.descansoAte > System.currentTimeMillis()
+            val porBaixo = if (apresentando || abrindo || guiando || descansando) Modifier.clearAndSetSemantics {} else Modifier
             ComCores(escuro) { Box { Column(Modifier.fillMaxSize().drawBehind { drawRect(fundo.value) }.safeDrawingPadding().then(porBaixo)) {
                 AnimatedContent(aberta, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { passagem(targetState > initialState || initialState == Onde.ACHADOS) }, label = "tela") { onde ->
                     // A tela que está saindo fica como estava e não aceita toque, para um toque duplo não repetir a ação.
@@ -253,6 +300,7 @@ class MainActivity : ComponentActivity() {
                                             trazer = {
                                                 val junto = estado.trazer(tela.naConta)
                                                 mudar(junto.copy(perfil = junto.perfil ?: Perfil(), copia = tela.naConta.copia))
+                                                pedirSePreciso(junto.perfil)
                                                 chegando = false
                                                 naConta = null
                                             },
@@ -269,7 +317,10 @@ class MainActivity : ComponentActivity() {
                                             terminar = terminar@{
                                                 // Dois toques no mesmo instante não podem gravar o treino duas vezes.
                                                 if (estado.andamento == null) return@terminar
-                                                val feita = Sessao(novoId(), andamento.dia, andamento.treino, andamento.nome, andamento.inicio, System.currentTimeMillis(), andamento.series)
+                                                val (de, ate) = tempoDoTreino(andamento.inicio, andamento.primeira, andamento.ultima, System.currentTimeMillis())
+                                                // Começado num dia e treinado só no outro, vale o dia em que se treinou.
+                                                val dia = if (de == andamento.inicio) andamento.dia else Instant.ofEpochMilli(de).atZone(ZoneId.systemDefault()).toLocalDate()
+                                                val feita = Sessao(novoId(), dia, andamento.treino, andamento.nome, de, ate, andamento.series)
                                                 mudar(estado.copy(sessoes = estado.sessoes + feita, andamento = null))
                                                 itensFeitos = Conversores().deItens(andamento.itens)
                                                 resumoDe = feita.id
@@ -315,7 +366,9 @@ class MainActivity : ComponentActivity() {
                                         tela.onde == Onde.PERFIL -> TelaPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { pagina = Onde.MEU_PERFIL }, { pagina = Onde.CONFIGURACOES }, { pagina = Onde.DADOS }, { pagina = Onde.AJUDA }) { pagina = null }
                                         tela.onde == Onde.MEU_PERFIL -> MeuPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.DADOS -> SeusDados(exportar, trazer, ::apagarConta) { pagina = Onde.PERFIL }
-                                        tela.onde == Onde.AJUDA -> AjudaESobre { pagina = Onde.PERFIL }
+                                        tela.onde == Onde.AJUDA -> AjudaESobre(
+                                            rever = { passoTreino = 0; anotar(guia = false, descanso = false); pagina = null; irPara(0) },
+                                        ) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, {
                                             SecaoDaConta(tela.estado.copia?.quando, { entrar {} }, ::apagarConta)
                                         }) { pagina = Onde.PERFIL }
@@ -350,6 +403,7 @@ class MainActivity : ComponentActivity() {
                         Confirmar("Trazer do arquivo", "Trazer", { achado = null }, "Achei ${a.tamanho()}. Nada do que já está aqui será apagado.", cai = false) {
                             val junto = estado.trazer(a)
                             mudar(junto.copy(perfil = junto.perfil ?: Perfil()))
+                            pedirSePreciso(junto.perfil)
                             chegando = false
                         }
                 }
@@ -365,7 +419,9 @@ class MainActivity : ComponentActivity() {
                     Barra(aba.coerceAtMost(ABAS.lastIndex)) { if (aberta in NAS_ABAS) aba = it }
                 }
             }
-                if (apresentando) Apresentacao(passo, ::irPara)
+                if (apresentando) Apresentacao(passosDoApp(estado.programas.isNotEmpty()), passo, ::irPara)
+                if (guiando) Apresentacao(PASSOS_DO_TREINO, passoTreino) { if (it < 0) { anotar(guia = true); passoTreino = 0 } else passoTreino = it }
+                if (descansando) Apresentacao(PASSOS_DO_DESCANSO, 0) { anotar(descanso = true) }
                 AnimatedVisibility(abrindo, enter = EnterTransition.None, exit = fadeOut(tween(200))) { Abertura { abrindo = false } }
             } }
         }
@@ -374,6 +430,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         quer = pedido(intent)
+        querTreino = doTreino(intent)
     }
 
     override fun onRestart() {
