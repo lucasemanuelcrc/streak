@@ -48,7 +48,7 @@ import java.time.LocalDate
 private val ABAS = listOf("Hoje", "Treinos", "Evolução")
 
 /** A ordem também diz o sentido da passagem: quem vem depois entra pela direita. */
-private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, PERFIL, MEU_PERFIL, DADOS, AJUDA, SESSAO, EXERCICIO, TREINANDO, RESUMO }
+private enum class Onde { BOAS_VINDAS, ACHADOS, HOJE, TREINOS, EVOLUCAO, AGUA, CONFIGURACOES, NOVO_PROGRAMA, PROGRAMA, TREINO, EDITOR, MUSCULOS, CORPO, HISTORICO, PERIODOS, CONSTANCIA, PERFIL, MEU_PERFIL, DADOS, AJUDA, NUVEM, FALTA_SIM, SESSAO, EXERCICIO, TREINANDO, RESUMO }
 private val NAS_ABAS = Onde.HOJE..Onde.EVOLUCAO
 
 /** O que uma tela precisa para se desenhar, mesmo depois de o app já ter seguido para outra. */
@@ -207,19 +207,27 @@ class MainActivity : ComponentActivity() {
             // A cópia que já estava na conta, enquanto você escolhe se traz.
             var naConta by remember { mutableStateOf<Estado?>(null) }
             fun comConta(acao: suspend () -> Unit) { escopo.launch { recado = Nuvem.tentar(acao) } }
+            fun consentimento(dia: LocalDate?) = mudar(estado.copy(perfil = (estado.perfil ?: Perfil()).copy(consentiu = dia)))
             fun apagarConta() = comConta {
                 Nuvem.apagar(this@MainActivity)
                 mudar(estado.copy(copia = null))
+                consentimento(null)
             }
             fun entrar(semCopia: () -> Unit) = comConta {
                 Nuvem.entrar(this@MainActivity)
+                // Só se chega aqui pela tela do consentimento.
+                consentimento(LocalDate.now())
                 // Na entrada, sem conseguir ler a cópia, volta tudo: ou você entrou e viu o que tem lá, ou não entrou.
                 val la = if (chegando) try { Nuvem.ler() } catch (e: Exception) { Nuvem.sair(); throw e } else null
                 if (la == null || la.treinos.isEmpty() && la.sessoes.isEmpty()) semCopia() else naConta = la
             }
             val uid = Nuvem.conta?.uid
             val deOutra = uid != null && estado.copia.let { it != null && it.uid != uid }
-            LaunchedEffect(uid, chegando, deOutra) { if (uid != null && !chegando && !deOutra) Nuvem.manter({ estado }, ::mudar) }
+            // Conta de antes do consentimento: até a resposta, nada sobe. O voltar adia para a próxima vez.
+            val falta = uid != null && !deOutra && estado.perfil?.consentiu == null
+            var adiado by rememberSaveable { mutableStateOf(false) }
+            var recusando by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(uid, chegando, deOutra, falta) { if (uid != null && !chegando && !deOutra && !falta) Nuvem.manter({ estado }, ::mudar) }
 
             val exportar = { salvar.launch("streak-${LocalDate.now()}.json") }
             // Qualquer tipo: cada app de arquivos dá um nome diferente para o JSON.
@@ -235,6 +243,7 @@ class MainActivity : ComponentActivity() {
                 exercicioAberto != null -> Onde.EXERCICIO
                 sessao != null -> Onde.SESSAO
                 treino != null -> if (editando) Onde.EDITOR else Onde.TREINO
+                falta && !adiado && pagina != Onde.NUVEM -> Onde.FALTA_SIM
                 // coerce: até a 0.4 havia uma quarta aba, que o Android pode ter guardado.
                 else -> pagina ?: Onde.entries[Onde.HOJE.ordinal + aba.coerceAtMost(ABAS.lastIndex)]
             }
@@ -365,12 +374,14 @@ class MainActivity : ComponentActivity() {
                                         tela.onde == Onde.PROGRAMA -> tela.estado.ativo?.let { TelaPrograma(tela.estado, it, ::mudar) { pagina = null } }
                                         tela.onde == Onde.PERFIL -> TelaPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil, { pagina = Onde.MEU_PERFIL }, { pagina = Onde.CONFIGURACOES }, { pagina = Onde.DADOS }, { pagina = Onde.AJUDA }) { pagina = null }
                                         tela.onde == Onde.MEU_PERFIL -> MeuPerfil(tela.estado.perfil ?: Perfil(), ::mudarPerfil) { pagina = Onde.PERFIL }
-                                        tela.onde == Onde.DADOS -> SeusDados(exportar, trazer, ::apagarConta) { pagina = Onde.PERFIL }
+                                        tela.onde == Onde.DADOS -> SeusDados(tela.estado.perfil?.consentiu, exportar, trazer, ::apagarConta) { pagina = Onde.PERFIL }
+                                        tela.onde == Onde.NUVEM -> Consentimento(false, { entrar { pagina = Onde.CONFIGURACOES } }, { pagina = Onde.CONFIGURACOES }) { pagina = Onde.CONFIGURACOES }
+                                        tela.onde == Onde.FALTA_SIM -> Consentimento(true, { consentimento(LocalDate.now()) }, { recusando = true }) { adiado = true }
                                         tela.onde == Onde.AJUDA -> AjudaESobre(
                                             rever = { passoTreino = 0; anotar(guia = false, descanso = false); pagina = null; irPara(0) },
                                         ) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.CONFIGURACOES -> Configuracoes(tela.estado.perfil ?: Perfil(), ::mudarPerfil, {
-                                            SecaoDaConta(tela.estado.copia?.quando, { entrar {} }, ::apagarConta)
+                                            SecaoDaConta(tela.estado.copia?.quando, falta, { pagina = Onde.NUVEM }, { adiado = false }, ::apagarConta)
                                         }) { pagina = Onde.PERFIL }
                                         tela.onde == Onde.AGUA -> TelaSuplementos(tela.estado, abaSuplemento, { abaSuplemento = it }, ::mudar) { pagina = null }
                                         tela.onde == Onde.CORPO -> TelaCorpo(tela.estado, ::mudar) { pagina = null }
@@ -407,6 +418,7 @@ class MainActivity : ComponentActivity() {
                             chegando = false
                         }
                 }
+                if (recusando && falta) Confirmar("Sem o consentimento", "Apagar", { recusando = false }, "A cópia na nuvem será apagada. Os treinos continuam neste celular.", "Apagar a conta", nao = "Voltar", aoConfirmar = ::apagarConta)
                 if (deOutra) AlertDialog(
                     { Nuvem.sair() },
                     text = { Texto("Os treinos deste celular estavam em outra conta. Juntar com os de ${Nuvem.conta?.email}?") },

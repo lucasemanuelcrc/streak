@@ -22,8 +22,8 @@ android {
         applicationId = "app.streak.treino"
         minSdk = 28
         targetSdk = 37
-        versionCode = 24
-        versionName = "0.24"
+        versionCode = 25
+        versionName = "0.25"
         if (!comConta) resValue("string", "default_web_client_id", "")
     }
     buildFeatures { compose = true; resValues = true }

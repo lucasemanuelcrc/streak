@@ -178,13 +178,14 @@ class RegrasTest {
             treinos = listOf(Treino(2, 1, "A", 0, 5, juntar(listOf(Item("Supino reto", listOf(Tipo.AQUECIMENTO, Tipo.NORMAL, Tipo.DROP), 6, 10, 60), Item("u1")), 0))),
             sessoes = listOf(Sessao(3, dia, 2, "A", 10, 20, listOf(Serie("Supino reto", 52.5, 8, Tipo.FALHA, 0)), "dormi mal"), Sessao(4, dia, null, "Treino livre", 30, 40, listOf(Serie("u1", 0.0, 12)))),
             proprios = listOf(Exercicio("Meu", Musculo.COSTAS, 5.0, Equipamento.POLIA, "u1")),
-            perfil = Perfil(Objetivo.FORCA, Corpo.MAGRO, 70.5, 175, 60, 3000, true, 2, Tema.ESCURO),
+            perfil = Perfil(Objetivo.FORCA, 70.5, 175, 60, 3000, true, 2, Tema.ESCURO, consentiu = dia),
             notas = listOf(Nota("u1", "banco 3", 1.0, 10.0)),
             medidas = listOf(Medida(Parte.PESO, dia, 70.5), Medida(Parte.CINTURA, dia, 82.0)),
             agua = listOf(Agua(dia, listOf(250, 500), 2500)),
         )
         assertEquals(cheio, estadoDe(cheio.paraJson()))
-        assertEquals(cheio, Estado().trazer(cheio))
+        // o consentimento vai na cópia, mas um arquivo não consente por quem o abre
+        assertEquals(cheio.copy(perfil = cheio.perfil!!.copy(consentiu = null)), Estado().trazer(cheio))
         assertEquals(cheio, cheio.trazer(cheio))
         assertEquals(Estado(perfil = Perfil()), estadoDe(Estado(perfil = Perfil()).paraJson()))
         // o que está aqui ganha do que vem no arquivo, e só um programa fica em uso

@@ -7,7 +7,7 @@
 
 Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet, e a conta é opcional. Parte da [Prumo](https://github.com/lucasemanuelcrc).
 
-## Recursos da versão 0.24
+## Recursos da versão 0.25
 
 - Uma tarefa por tela: a Hoje mostra o treino do dia e o botão de começar
 - Quatro perguntas na primeira abertura, que dá para pular: nome, objetivo, peso e altura e modo de cor
@@ -47,8 +47,8 @@ Diário de treino de musculação para Android: o que treinar hoje, quanto coloc
 - Começa no claro e pergunta no fim da entrada o modo de cor: claro, escuro ou igual ao celular; o treino segue o mesmo modo
 - Treino do dia na tela inicial do celular
 - Cópia de todos os dados num arquivo, para guardar e trazer de volta
-- Conta Google opcional: a cópia sobe sozinha para a nuvem e leva os mesmos treinos para outro celular
-- Perfil com nome, foto e nascimento, todos opcionais; a foto você posiciona arrastando e aproximando
+- Conta Google opcional, para maiores de 18 e com o seu consentimento para os dados de saúde: a cópia sobe sozinha para a nuvem e leva os mesmos treinos para outro celular
+- Perfil com nome e foto, opcionais; a foto você posiciona arrastando e aproximando
 - Seus dados num lugar só: baixar, ler a [política de privacidade](PRIVACIDADE.md), apagar tudo do celular ou apagar a conta com a cópia da nuvem
 
 Sem conta, os dados ficam só no aparelho.

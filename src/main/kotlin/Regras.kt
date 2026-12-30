@@ -4,8 +4,6 @@ import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.Period
-import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
@@ -39,13 +37,6 @@ enum class Tema(val nome: String) { CLARO("Claro"), ESCURO("Escuro"), CELULAR("I
 
 enum class Parte(val nome: String, val unidade: String = "cm", val faixa: ClosedFloatingPointRange<Double> = 10.0..300.0) {
     PESO("Peso", "kg", 20.0..400.0), CINTURA("Cintura"), PEITO("Peito"), BRACO("Braço"), QUADRIL("Quadril"), COXA("Coxa"), PANTURRILHA("Panturrilha")
-}
-
-enum class Corpo(val nome: String, val dica: String) {
-    MAGRO("Magro", "Acompanhe o peso subindo junto com as cargas."),
-    FALSO_MAGRO("Falso magro", "A balança pode mudar pouco enquanto o corpo muda. Olhe mais para as cargas."),
-    ACIMA("Acima do peso", "Olhe a tendência do peso, não um dia só, e tente manter as cargas."),
-    NAO_SEI("Não sei", "Sem problema. As cargas já mostram se você está evoluindo."),
 }
 
 /** [dias] traz, para cada treino da divisão, os dias sugeridos (1 = segunda). */
@@ -250,18 +241,12 @@ fun recordeDeSemanas(dias: Set<LocalDate>, meta: Int): Int {
 /** O próximo [hora]:00 depois de [agora]. */
 fun proximaHora(agora: LocalDateTime, hora: Int, minuto: Int = 0): LocalDateTime = agora.toLocalDate().atTime(hora, minuto).let { if (it > agora) it else it.plusDays(1) }
 
-/** A data das três rodas, ajeitada para existir: 31 de fevereiro vira o último dia do mês, e o futuro vira hoje. */
-fun dataDe(dia: Int, mes: Int, ano: Int, hoje: LocalDate): LocalDate =
-    minOf(YearMonth.of(ano, mes).let { it.atDay(dia.coerceIn(1, it.lengthOfMonth())) }, hoje)
-
 /** O quadrado recortado de uma foto: [zoom] 1 é o maior que cabe; o centro nunca deixa o quadrado sair da imagem. */
 fun quadro(largura: Int, altura: Int, zoom: Float, cx: Float, cy: Float): Triple<Int, Int, Int> {
     val menor = minOf(largura, altura)
     val lado = (menor / zoom).toInt().coerceIn(1, menor)
     return Triple((cx - lado / 2f).toInt().coerceIn(0, largura - lado), (cy - lado / 2f).toInt().coerceIn(0, altura - lado), lado)
 }
-
-fun idade(nascimento: LocalDate, hoje: LocalDate): Int = Period.between(nascimento, hoje).years
 
 fun imc(kg: Double, cm: Int) = kg / (cm / 100.0 * (cm / 100.0))
 

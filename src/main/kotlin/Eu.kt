@@ -19,7 +19,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.Canvas
-import java.time.YearMonth
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Velocity
@@ -86,7 +85,6 @@ import java.time.format.DateTimeFormatter
 
 const val POLITICA = "https://github.com/lucasemanuelcrc/streak/blob/main/PRIVACIDADE.md"
 private val DIA_MES_ANO = DateTimeFormatter.ofPattern("d 'de' MMM 'de' yyyy", BR)
-private val MESES = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 
 /** A sua foto, redonda, ou um boneco enquanto não há. */
 @Composable
@@ -294,31 +292,6 @@ fun Roda(nome: String, itens: List<String>, escolhido: Int, mudar: (Int) -> Unit
     }
 }
 
-/** Dia, mês e ano em três rodas. [mudar] só é chamado quando você mexe. */
-@Composable
-private fun RodasDeData(data: LocalDate, mudar: (LocalDate) -> Unit) {
-    val c = LocalCores.current
-    val hoje = LocalDate.now()
-    val anos = (hoje.year - 119..hoje.year).toList()
-    Box(Modifier.fillMaxWidth()) {
-        // As duas linhas que marcam o meio.
-        Column(Modifier.fillMaxWidth().padding(top = 18.dp + ALTURA_DA_RODA)) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.borda))
-            Spacer(Modifier.height(ALTURA_DA_RODA))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.borda))
-        }
-        Row(Modifier.fillMaxWidth()) {
-            val dias = YearMonth.of(data.year, data.monthValue).lengthOfMonth()
-            // A chave refaz a roda dos dias quando o mês muda de tamanho.
-            key(dias) { Roda("dia", (1..dias).map { "$it" }, data.dayOfMonth - 1, { mudar(dataDe(it + 1, data.monthValue, data.year, hoje)) }, Modifier.weight(1f)) }
-            Roda("mês", MESES, data.monthValue - 1, { mudar(dataDe(data.dayOfMonth, it + 1, data.year, hoje)) }, Modifier.weight(1f))
-            Roda("ano", anos.map { "$it" }, anos.indexOf(data.year).coerceAtLeast(0), { mudar(dataDe(data.dayOfMonth, data.monthValue, anos[it], hoje)) }, Modifier.weight(1f))
-        }
-    }
-}
-
-private fun anos(nascimento: LocalDate) = idade(nascimento, LocalDate.now()).let { if (it == 1) "1 ano" else "$it anos" }
-
 /** A primeira pergunta da entrada. O nome da conta Google já vem, só na primeira vez: quem apagar fica sem. */
 @Composable
 fun PerguntaNome(p: Perfil, mudar: (Perfil) -> Unit, seguir: () -> Unit) = Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -345,7 +318,6 @@ fun TelaPerfil(p: Perfil, mudar: (Perfil) -> Unit, meu: () -> Unit, ajustes: () 
                     Icone(R.drawable.seta, "Voltar", Modifier.offset(x = (-19).dp), 180f, aoTocar = voltar)
                 }
                 Texto(p.nome ?: "Sem nome ainda", 30, FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp), centro = true)
-                p.nascimento?.let { Texto(anos(it), 15, cor = c.fraca) }
                 Row(Modifier.fillMaxWidth()) {
                     fotos.ajustar?.let { Toque("Ajustar", Modifier.weight(1f), it) }
                     Toque(if (p.foto == null) "Escolher foto" else "Trocar foto", Modifier.weight(1f), fotos.escolher)
@@ -376,7 +348,6 @@ fun MeuPerfil(p: Perfil, mudar: (Perfil) -> Unit, voltar: () -> Unit) = Pagina {
     Etiqueta("você")
     Column {
         Linha("Como quer ser chamado", p.nome.orEmpty()) { editando = "nome" }
-        Linha("Nascimento", p.nascimento?.format(DIA_MES_ANO).orEmpty()) { editando = "data" }
         Linha("Foto", if (p.foto == null) "Escolher" else "Trocar", aoTocar = fotos.escolher)
         fotos.ajustar?.let { Linha("Ajustar a foto", aoTocar = it) }
         var tirando by remember { mutableStateOf(false) }
@@ -401,21 +372,11 @@ fun MeuPerfil(p: Perfil, mudar: (Perfil) -> Unit, voltar: () -> Unit) = Pagina {
         Spacer(Modifier.height(40.dp))
         Botao("Salvar", aoTocar = salvar)
     }
-    if (editando == "data") Folha({ editando = "" }) { escolher ->
-        // Nada muda no perfil antes de salvar.
-        var data by remember { mutableStateOf(p.nascimento ?: LocalDate.of(2000, 1, 1)) }
-        Texto("Quando você nasceu?", 16, cor = c.fraca, modifier = Modifier.fillMaxWidth(), centro = true)
-        Spacer(Modifier.height(24.dp))
-        RodasDeData(data) { data = it }
-        Spacer(Modifier.height(32.dp))
-        Botao("Salvar") { escolher { mudar(p.copy(nascimento = data)) } }
-        if (p.nascimento != null) Toque("Não informar") { escolher { mudar(p.copy(nascimento = null)) } }
-    }
 }
 
 /** Os seus direitos sobre os dados: levar, ler a política e apagar. */
 @Composable
-fun SeusDados(exportar: () -> Unit, trazer: () -> Unit, apagarConta: () -> Unit, voltar: () -> Unit) = Pagina {
+fun SeusDados(consentiu: LocalDate?, exportar: () -> Unit, trazer: () -> Unit, apagarConta: () -> Unit, voltar: () -> Unit) = Pagina {
     val c = LocalCores.current
     val contexto = LocalContext.current
     var confirmando by rememberSaveable { mutableStateOf("") }
@@ -425,9 +386,10 @@ fun SeusDados(exportar: () -> Unit, trazer: () -> Unit, apagarConta: () -> Unit,
         Linha("Trazer de um arquivo", aoTocar = trazer)
         Linha("Política de privacidade") { runCatching { contexto.startActivity(Intent(Intent.ACTION_VIEW, POLITICA.toUri())) } }
         Linha("Apagar tudo deste celular") { confirmando = "celular" }
-        if (Nuvem.conta != null) Linha("Apagar a conta", if (Nuvem.ocupada) "Apagando…" else "") { confirmando = "conta" }
+        if (Nuvem.conta != null) Linha("Apagar a conta", if (Nuvem.ocupada) "Apagando…" else "", if (consentiu != null) "Retira o consentimento" else "") { confirmando = "conta" }
     }
-    Texto("Sem conta, tudo fica no celular. Com conta, uma cópia vai para a nuvem, e você pode apagar quando quiser.", 13, cor = c.fraca, modifier = Modifier.padding(top = 14.dp))
+    val concordou = consentiu?.takeIf { Nuvem.conta != null }?.let { "Você concordou com a cópia na nuvem em ${it.format(DIA_MES_ANO)}." }
+    Texto(concordou ?: "Sem conta, tudo fica no celular. Com conta, uma cópia vai para a nuvem, e você pode apagar quando quiser.", 13, cor = c.fraca, modifier = Modifier.padding(top = 14.dp))
     val fechar = { confirmando = "" }
     if (confirmando == "celular") Confirmar(
         "Apagar tudo deste celular", "Apagar tudo", fechar,

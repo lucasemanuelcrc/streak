@@ -233,7 +233,7 @@ fun Achados(la: Estado, trazer: () -> Unit, doZero: () -> Unit, voltar: () -> Un
 
 /** A conta em Configurações. [salva] é quando a cópia ficou em dia pela última vez. */
 @Composable
-fun SecaoDaConta(salva: Long?, entrar: () -> Unit, apagar: () -> Unit) {
+fun SecaoDaConta(salva: Long?, falta: Boolean, entrar: () -> Unit, responder: () -> Unit, apagar: () -> Unit) {
     var aberta by rememberSaveable { mutableStateOf("") }
     val fechar = { aberta = "" }
     val conta = Nuvem.conta
@@ -242,7 +242,8 @@ fun SecaoDaConta(salva: Long?, entrar: () -> Unit, apagar: () -> Unit) {
     Column {
         if (conta == null) Linha("Entrar com Google", if (Nuvem.ocupada) "Entrando…" else "", "Guarda na nuvem uma cópia dos seus dados", seta = false, antes = { Google() }, aoTocar = entrar)
         else {
-            Linha("Cópia na nuvem", if (Nuvem.falha.isNotEmpty()) "Não subiu" else salva?.let { "Salva ${quandoFoi(it)}" } ?: "Salvando…") { aberta = "copia" }
+            if (falta) Linha("Cópia na nuvem", "Falta o seu sim", aoTocar = responder)
+            else Linha("Cópia na nuvem", if (Nuvem.falha.isNotEmpty()) "Não subiu" else salva?.let { "Salva ${quandoFoi(it)}" } ?: "Salvando…") { aberta = "copia" }
             Linha("Sair ou apagar a conta", if (Nuvem.ocupada) "Apagando…" else "") { aberta = "sair" }
         }
     }

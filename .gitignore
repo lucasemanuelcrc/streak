@@ -7,3 +7,5 @@ build/
 .kotlin/
 # Configuração do Firebase: cada um usa a sua
 google-services.json
+# Registro de tratamento e plano de incidente: documentos internos
+interno/

@@ -77,7 +77,7 @@ fun Peso(altura: Int, modifier: Modifier = Modifier) =
 
 /** A confirmação, numa folha: o peso se solta do fio quando algo vai embora. */
 @Composable
-fun Confirmar(titulo: String, sim: String, aoFechar: () -> Unit, detalhe: String, nome: String = "", cai: Boolean = true, aoConfirmar: () -> Unit) = Folha(aoFechar) { escolher ->
+fun Confirmar(titulo: String, sim: String, aoFechar: () -> Unit, detalhe: String, nome: String = "", cai: Boolean = true, nao: String = "Cancelar", aoConfirmar: () -> Unit) = Folha(aoFechar) { escolher ->
     val c = LocalCores.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.width(2.dp).height(30.dp).background(LASER))
@@ -87,7 +87,7 @@ fun Confirmar(titulo: String, sim: String, aoFechar: () -> Unit, detalhe: String
         if (nome.isNotEmpty()) Texto(nome, 30, FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp), centro = true)
         Texto(detalhe, 14, cor = c.fraca, modifier = Modifier.padding(top = 10.dp, bottom = 24.dp), centro = true)
         Botao(sim) { escolher(aoConfirmar) }
-        Toque("Cancelar") { escolher {} }
+        Toque(nao) { escolher {} }
     }
 }
 

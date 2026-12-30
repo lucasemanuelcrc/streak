@@ -141,6 +141,11 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, entrar: (semCopia: () -> Unit
     val inicio = if (Nuvem.conta == null) 0 else 1
     var passo by rememberSaveable { mutableIntStateOf(inicio) }
     BackHandler(passo > inicio) { passo-- }
+    var pedindo by rememberSaveable { mutableStateOf(false) }
+    if (pedindo && passo == 0) {
+        Consentimento(false, { entrar { pedindo = false; passo = 1 } }, { pedindo = false }) { pedindo = false }
+        return@Column
+    }
     val andou = animateFloatAsState(passo / PERGUNTAS.toFloat(), tween(220), label = "andou")
     Box(Modifier.weight(1f)) {
         AnimatedContent(passo, Modifier.fillMaxSize(), transitionSpec = { passagem(targetState > initialState) }, label = "pergunta") { n ->
@@ -173,7 +178,7 @@ fun BoasVindas(p: Perfil, mudar: (Perfil) -> Unit, entrar: (semCopia: () -> Unit
     if (passo == 0 && Nuvem.ligada) {
         val livre = !Nuvem.ocupada
         Texto("Com a conta, uma cópia dos seus dados vai para a nuvem.", 13, cor = c.fraca, modifier = lados.fillMaxWidth().padding(bottom = 10.dp), centro = true)
-        Botao(if (livre) "Entrar com Google" else "Entrando…", lados, ativo = livre, antes = { Google() }) { entrar { passo = 1 } }
+        Botao(if (livre) "Entrar com Google" else "Entrando…", lados, ativo = livre, antes = { Google() }) { pedindo = true }
         Toque("Continuar sem conta", lados.padding(bottom = 12.dp)) { if (livre) passo = 1 }
     } else {
         Botao(when (passo) { 0 -> "Começar"; PERGUNTAS -> "Pronto"; else -> "Continuar" }, lados.padding(bottom = if (passo == 0) 0.dp else 24.dp)) {
