@@ -49,7 +49,7 @@ enum class Corpo(val nome: String, val dica: String) {
 }
 
 /** [dias] traz, para cada treino da divisão, os dias sugeridos (1 = segunda). */
-enum class Divisao(val nome: String, val treinos: List<String>, val dias: List<List<Int>>) {
+enum class Divisao(val nome: String, val treinos: List<String>, val dias: List<List<Int>>, val paraMontar: Boolean = true) {
     AB("AB", listOf("A", "B"), listOf(listOf(1, 4), listOf(2, 5))),
     ABC("ABC", listOf("A", "B", "C"), listOf(listOf(1), listOf(3), listOf(5))),
     ABC2X("ABC 2×", listOf("A", "B", "C"), listOf(listOf(1, 4), listOf(2, 5), listOf(3, 6))),
@@ -58,6 +58,9 @@ enum class Divisao(val nome: String, val treinos: List<String>, val dias: List<L
     FULL("Corpo todo", listOf("Corpo todo"), listOf(listOf(1, 3, 5))),
     PPL("Push, pull, legs", listOf("Push", "Pull", "Legs"), listOf(listOf(1, 4), listOf(2, 5), listOf(3, 6))),
     LIVRE("Livre", listOf("A"), listOf(emptyList())),
+    CORPO2("Corpo todo A/B", listOf("A", "B"), listOf(listOf(1), listOf(4)), paraMontar = false),
+    CORPO3("Corpo todo A/B/C", listOf("A", "B", "C"), listOf(listOf(1), listOf(3), listOf(5)), paraMontar = false),
+    CINCO("Superior, inferior, empurrar, puxar e pernas", listOf("A", "B", "C", "D", "E"), listOf(listOf(1), listOf(2), listOf(4), listOf(5), listOf(6)), paraMontar = false),
 }
 
 fun novoId(): Long = Random.nextLong(1, Long.MAX_VALUE)

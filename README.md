@@ -7,7 +7,7 @@
 
 Diário de treino de musculação para Android: o que treinar hoje, quanto colocar na barra e se você está evoluindo. Funciona sem internet, e a conta é opcional. Parte da [Prumo](https://github.com/lucasemanuelcrc).
 
-## Recursos da versão 0.23
+## Recursos da versão 0.24
 
 - Uma tarefa por tela: a Hoje mostra o treino do dia e o botão de começar
 - Quatro perguntas na primeira abertura, que dá para pular: nome, objetivo, peso e altura e modo de cor
@@ -16,7 +16,7 @@ Diário de treino de musculação para Android: o que treinar hoje, quanto coloc
 - Lembrete na hora que você escolher, só nos dias de treino, com Começar e Hoje não
 - Imagem do treino feito ou da sequência de semanas, para compartilhar
 - Abertura curta com o logo, telas vazias desenhadas e Ajuda e sobre no perfil
-- Treino pronto por nível (iniciante, intermediário ou avançado), ou montar o seu com dicas
+- Treino pronto para 2 a 6 dias por semana: os dias escolhem a divisão e o nível escolhe os exercícios; ou montar o seu com dicas
 - Divisões AB, ABC, ABC 2×, ABCD, ABCDE, corpo todo, push/pull/legs ou livre
 - Dias fixos para cada treino, com sugestão, e aviso do treino que ficou para trás
 - 121 exercícios, cada um com desenho que se mexe e três frases de como fazer

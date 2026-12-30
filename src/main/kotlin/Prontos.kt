@@ -2,75 +2,90 @@ package app.streak
 
 import java.time.LocalDate
 
-/** Há quanto tempo a pessoa treina: decide quais treinos prontos aparecem. */
-enum class Nivel(val nome: String, val tempo: String, val titulo: String, val divisoes: List<Divisao>) {
-    INICIANTE("Estou começando", "Menos de 6 meses.", "Treinos para quem está começando", listOf(Divisao.FULL, Divisao.AB)),
-    INTERMEDIARIO("Já treino", "De 6 meses a 2 anos.", "Treinos para quem já treina", listOf(Divisao.ABCD, Divisao.ABC, Divisao.ABC2X)),
-    AVANCADO("Treino há anos", "Mais de 2 anos, com constância.", "Treinos para quem treina há anos", listOf(Divisao.PPL, Divisao.ABCDE)),
+/** Há quanto tempo a pessoa treina: escolhe os exercícios, as séries e o esforço, não os dias. */
+enum class Nivel(val nome: String, val tempo: String, val sobrando: String) {
+    INICIANTE("Estou começando", "Menos de 6 meses.", "3"),
+    INTERMEDIARIO("Já treino", "De 6 meses a 2 anos.", "2"),
+    AVANCADO("Treino há anos", "Mais de 2 anos, com constância.", "1 ou 2"),
 }
 
-private fun lista(vararg treinos: String) = treinos.map { it.split(", ") }
+/** Séries de cada exercício: quem treina mais dias faz menos por dia, para o total da semana subir pouco. */
+fun Nivel.series(dias: Int) = (if (this == Nivel.INICIANTE) 3 else 4) - (if (dias > 3) 1 else 0)
 
-private val ABC = lista(
-    "Supino reto, Supino inclinado halter, Crucifixo, Desenvolvimento, Elevação lateral, Tríceps polia, Tríceps testa",
-    "Puxada frente, Remada curvada, Remada baixa, Face pull, Rosca direta, Rosca martelo",
-    "Agachamento livre, Leg press, Cadeira extensora, Stiff, Mesa flexora, Panturrilha em pé, Abdominal infra",
-)
+/** Os treinos prontos que existem; a letra vem da posição na semana. */
+enum class Ficha(val nome: String) {
+    A("Corpo todo"), B("Corpo todo"), C("Corpo todo"), SUPERIOR("Superior"), INFERIOR("Inferior"), EMPURRAR("Empurrar"), PUXAR("Puxar"), PERNAS("Pernas")
+}
 
-/** Os exercícios de cada treino pronto, na ordem de [Divisao.treinos]. */
-val PRONTOS: Map<Divisao, List<List<String>>> = mapOf(
-    Divisao.FULL to lista("Leg press, Supino máquina, Puxada frente, Desenvolvimento máquina, Mesa flexora, Abdominal"),
-    Divisao.AB to lista(
-        "Supino máquina, Puxada frente, Desenvolvimento máquina, Rosca direta halter, Tríceps polia",
-        "Leg press, Cadeira extensora, Mesa flexora, Panturrilha em pé, Prancha",
-    ),
-    Divisao.ABC to ABC,
-    Divisao.ABC2X to ABC,
-    Divisao.ABCD to lista(
-        "Supino reto, Supino inclinado halter, Voador, Tríceps polia, Tríceps francês",
-        "Puxada frente, Remada curvada, Remada unilateral, Rosca direta, Rosca martelo",
-        "Agachamento livre, Leg press, Cadeira extensora, Mesa flexora, Panturrilha em pé",
-        "Desenvolvimento, Elevação lateral, Crucifixo inverso, Encolhimento, Abdominal na polia, Prancha",
-    ),
-    Divisao.PPL to lista(
-        "Supino reto, Supino inclinado halter, Desenvolvimento com barra, Elevação lateral, Crossover, Tríceps testa, Tríceps corda",
-        "Barra fixa, Remada curvada, Puxada triângulo, Face pull, Encolhimento, Rosca direta, Rosca martelo",
-        "Agachamento livre, Stiff, Leg press, Cadeira extensora, Mesa flexora, Panturrilha em pé, Abdominal na polia",
-    ),
-    Divisao.ABCDE to lista(
-        "Supino reto, Supino inclinado barra, Supino declinado, Crucifixo inclinado, Crossover, Paralelas",
-        "Barra fixa, Remada curvada, Puxada triângulo, Remada cavalinho, Pulldown, Extensão lombar",
-        "Agachamento livre, Agachamento hack, Leg press, Cadeira extensora, Stiff, Mesa flexora, Panturrilha em pé",
-        "Desenvolvimento com barra, Elevação lateral, Elevação lateral na polia, Crucifixo inverso, Encolhimento com barra",
-        "Rosca direta, Rosca Scott, Rosca martelo, Tríceps testa, Tríceps corda, Tríceps banco",
-    ),
-)
+/** A divisão de cada quantidade de dias por semana. */
+val POR_DIAS: Map<Int, Divisao> = mapOf(2 to Divisao.CORPO2, 3 to Divisao.CORPO3, 4 to Divisao.AB, 5 to Divisao.CINCO, 6 to Divisao.PPL)
 
-/** Nome curto onde a lista de músculos ficaria comprida. Os outros saem dos músculos do treino. */
-private fun Divisao.apelido(i: Int): String? = when (this) {
-    Divisao.ABC, Divisao.ABC2X -> listOf(null, null, "Pernas")
-    Divisao.ABCD -> listOf(null, null, "Pernas", "Ombros e abdômen")
-    Divisao.ABCDE -> listOf(null, null, "Pernas", "Ombros", null)
+/** Os treinos prontos da divisão, na ordem da semana. Vazio nas que só existem para montar. */
+fun Divisao.fichas(): List<Ficha> = when (this) {
+    Divisao.CORPO2 -> listOf(Ficha.A, Ficha.B)
+    Divisao.CORPO3 -> listOf(Ficha.A, Ficha.B, Ficha.C)
+    Divisao.AB -> listOf(Ficha.SUPERIOR, Ficha.INFERIOR)
+    Divisao.CINCO -> listOf(Ficha.SUPERIOR, Ficha.INFERIOR, Ficha.EMPURRAR, Ficha.PUXAR, Ficha.PERNAS)
+    Divisao.PPL -> listOf(Ficha.EMPURRAR, Ficha.PUXAR, Ficha.PERNAS)
     else -> emptyList()
-}.getOrNull(i)
+}
 
-/** O exercício na posição [i] do treino pronto, com as séries e repetições do nível. */
-private fun Nivel.item(exercicio: String, i: Int, descanso: Int): Item {
-    val (series, min, max) = when (this) {
-        Nivel.INICIANTE -> Triple(if (i < 4) 3 else 2, 10, 12)
-        Nivel.INTERMEDIARIO -> if (i < 2) Triple(3, 8, 12) else Triple(3, 10, 12)
-        Nivel.AVANCADO -> if (i < 2) Triple(4, 6, 10) else Triple(3, 8, 12)
+private fun fichas(vararg treinos: Pair<Ficha, String>) = treinos.associate { (f, exercicios) -> f to exercicios.split(", ") }
+
+/** Os exercícios de cada ficha, por nível. */
+val PRONTOS: Map<Nivel, Map<Ficha, List<String>>> = mapOf(
+    Nivel.INICIANTE to fichas(
+        Ficha.A to "Leg press, Mesa flexora, Supino máquina, Puxada frente, Desenvolvimento máquina, Abdominal",
+        Ficha.B to "Agachamento com halter, Cadeira flexora, Voador, Remada máquina, Elevação lateral, Prancha",
+        Ficha.C to "Cadeira extensora, Ponte de glúteos, Supino inclinado halter, Remada baixa, Rosca direta halter, Tríceps polia",
+        Ficha.SUPERIOR to "Supino máquina, Puxada frente, Voador, Remada baixa, Desenvolvimento máquina, Rosca direta halter, Tríceps polia",
+        Ficha.INFERIOR to "Leg press, Mesa flexora, Cadeira extensora, Stiff halter, Panturrilha em pé, Abdominal",
+        Ficha.EMPURRAR to "Supino máquina, Supino inclinado halter, Desenvolvimento máquina, Elevação lateral, Tríceps polia",
+        Ficha.PUXAR to "Puxada frente, Remada máquina, Crucifixo inverso, Rosca direta halter, Rosca martelo",
+        Ficha.PERNAS to "Agachamento com halter, Leg press, Cadeira flexora, Panturrilha sentado, Prancha",
+    ),
+    Nivel.INTERMEDIARIO to fichas(
+        Ficha.A to "Agachamento livre, Stiff, Supino reto, Puxada frente, Desenvolvimento, Rosca direta",
+        Ficha.B to "Leg press, Mesa flexora, Supino inclinado halter, Remada curvada, Elevação lateral, Tríceps testa",
+        Ficha.C to "Agachamento búlgaro, Elevação pélvica, Supino reto halter, Remada unilateral, Face pull, Abdominal na polia",
+        Ficha.SUPERIOR to "Supino reto, Puxada frente, Supino inclinado halter, Remada curvada, Desenvolvimento, Rosca direta, Tríceps testa",
+        Ficha.INFERIOR to "Agachamento livre, Stiff, Leg press, Mesa flexora, Panturrilha em pé, Abdominal na polia",
+        Ficha.EMPURRAR to "Supino reto, Supino inclinado halter, Desenvolvimento, Elevação lateral, Tríceps polia, Tríceps francês",
+        Ficha.PUXAR to "Puxada triângulo, Remada curvada, Face pull, Rosca direta, Rosca martelo",
+        Ficha.PERNAS to "Agachamento livre, Leg press, Cadeira extensora, Stiff, Mesa flexora, Panturrilha em pé",
+    ),
+    Nivel.AVANCADO to fichas(
+        Ficha.A to "Agachamento livre, Terra romeno, Supino reto, Barra fixa, Desenvolvimento com barra, Rosca direta, Tríceps testa",
+        Ficha.B to "Agachamento hack, Mesa flexora, Supino inclinado barra, Remada curvada, Elevação lateral, Rosca Scott, Tríceps corda",
+        Ficha.C to "Agachamento frontal, Elevação pélvica, Paralelas, Remada cavalinho, Face pull, Tríceps francês, Elevação de pernas",
+        Ficha.SUPERIOR to "Supino reto, Barra fixa, Supino inclinado halter, Remada curvada, Desenvolvimento com barra, Elevação lateral, Rosca direta, Tríceps testa",
+        Ficha.INFERIOR to "Agachamento livre, Terra romeno, Leg press, Mesa flexora, Cadeira extensora, Panturrilha em pé, Abdominal na polia",
+        Ficha.EMPURRAR to "Supino reto, Supino inclinado barra, Desenvolvimento com barra, Elevação lateral, Crossover, Tríceps testa, Tríceps corda",
+        Ficha.PUXAR to "Barra fixa, Remada cavalinho, Puxada triângulo, Face pull, Rosca direta, Rosca Scott",
+        Ficha.PERNAS to "Agachamento livre, Agachamento hack, Stiff, Cadeira extensora, Mesa flexora, Panturrilha em pé, Elevação de pernas",
+    ),
+)
+
+/** O exercício na posição [i] do treino pronto. A prancha se conta em segundos. */
+private fun Nivel.item(exercicio: String, i: Int, dias: Int, descanso: Int): Item {
+    val (min, max) = when {
+        exercicio == "Prancha" -> 20 to 40
+        this == Nivel.INICIANTE -> 10 to 12
+        this == Nivel.AVANCADO && i < 2 -> 6 to 10
+        else -> 8 to 12
     }
-    return Item(exercicio, List(series) { Tipo.NORMAL }, min, max, descanso)
+    return Item(exercicio, List(series(dias)) { Tipo.NORMAL }, min, max, descanso)
 }
 
 /** Um programa novo, com os dias sugeridos. Sem [nivel] os treinos nascem vazios e o app vai ensinando. */
 fun montarPrograma(divisao: Divisao, nivel: Nivel?, descanso: Int, hoje: LocalDate, id: () -> Long): Pair<Programa, List<Treino>> {
-    val p = Programa(id(), "Meu ${divisao.nome}", divisao, hoje, aprendendo = nivel == null && divisao != Divisao.LIVRE)
-    return p to divisao.treinos.mapIndexed { i, nome ->
-        val itens = if (nivel == null) emptyList() else PRONTOS.getValue(divisao)[i].mapIndexed { n, x -> nivel.item(x, n, descanso) }
-        val apelido = if (nivel == null) null else divisao.apelido(i)
-        Treino(id(), p.id, if (apelido == null) nome else "$nome · $apelido", i, bits(divisao.dias[i]), itens)
+    val dias = divisao.dias.flatten().size
+    val nomeDoPrograma = if (nivel == null) "Meu ${divisao.nome}" else "Treino de $dias dias"
+    val p = Programa(id(), nomeDoPrograma, divisao, hoje, aprendendo = nivel == null && divisao != Divisao.LIVRE)
+    val nomes = if (nivel == null) divisao.treinos else divisao.fichas().mapIndexed { i, f -> "${'A' + i} · ${f.nome}" }
+    return p to nomes.mapIndexed { i, nome ->
+        val itens = if (nivel == null) emptyList() else PRONTOS.getValue(nivel).getValue(divisao.fichas()[i]).mapIndexed { n, x -> nivel.item(x, n, dias, descanso) }
+        Treino(id(), p.id, nome, i, bits(divisao.dias[i]), itens)
     }
 }
 
@@ -83,6 +98,7 @@ fun Divisao.explica() = when (this) {
     Divisao.ABCDE -> "Um grupo por dia. 5 dias."
     Divisao.PPL -> "Empurrar, puxar e pernas com mais volume. 6 dias."
     Divisao.LIVRE -> "Você cria os treinos e escolhe os dias."
+    Divisao.CORPO2, Divisao.CORPO3, Divisao.CINCO -> ""
 }
 
 /** Quantos exercícios de cada músculo costumam bastar no treino [ordem] da divisão. */
@@ -100,7 +116,7 @@ fun Divisao.costumaBastar(ordem: Int): List<Pair<Musculo, Int>> {
         Divisao.ABC, Divisao.ABC2X, Divisao.PPL -> listOf(empurrar, puxar, pernas)
         Divisao.ABCD -> listOf(m(peito to 3, tri to 2), m(costas to 3, bi to 2), m(quad to 3, post to 1, pant to 1), m(ombros to 3, abd to 1))
         Divisao.ABCDE -> listOf(m(peito to 4), m(costas to 4), pernas, m(ombros to 4), m(bi to 3, tri to 3))
-        Divisao.LIVRE -> emptyList()
+        Divisao.LIVRE, Divisao.CORPO2, Divisao.CORPO3, Divisao.CINCO -> emptyList()
     }
     return treinos.getOrElse(ordem) { emptyList() }
 }

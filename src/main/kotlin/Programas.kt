@@ -135,24 +135,26 @@ fun Treinos(e: Estado, abrir: (Treino) -> Unit, novo: () -> Unit, ajustar: () ->
 /** Pronto ou montando: uma pergunta por tela. Nada entra sem a pessoa ver. */
 @Composable
 fun NovoPrograma(e: Estado, voltar: () -> Unit, criar: (Divisao, Nivel?) -> Unit) = Column(Modifier.fillMaxSize()) {
-    // 0 caminho, 1 nível, 2 treinos do nível, 3 a semana, 4 montar o meu, 5 um treino da semana.
+    // 0 caminho, 1 nível, 2 dias, 3 a semana, 4 montar o meu, 5 um treino da semana.
     var passo by rememberSaveable { mutableIntStateOf(0) }
     var pronto by rememberSaveable { mutableStateOf(true) }
     var nivel by rememberSaveable { mutableStateOf(Nivel.INICIANTE) }
     var divisao by rememberSaveable { mutableStateOf(Divisao.ABC) }
+    var quantos by rememberSaveable { mutableIntStateOf(3) }
     var aberto by rememberSaveable { mutableIntStateOf(0) }
     fun antes() { passo = when (passo) { 4 -> 0; 5 -> 3; else -> passo - 1 } }
     BackHandler(passo > 0) { antes() }
+    val semana = POR_DIAS.getValue(quantos)
 
     Box(Modifier.weight(1f)) {
         key(passo) {
             Pagina {
                 Cabecalho("Novo programa", { if (passo == 0) voltar() else antes() })
-                val treinos = if (passo == 3 || passo == 5) montarPrograma(divisao, nivel, e.perfil?.descanso ?: 90, LocalDate.now()) { 0 }.second else emptyList()
-                fun dias(i: Int) = divisao.dias[i].joinToString { nomeDoDia(it).removeSuffix("-feira") }
+                val treinos = if (passo == 3 || passo == 5) montarPrograma(semana, nivel, e.perfil?.descanso ?: 90, LocalDate.now()) { 0 }.second else emptyList()
+                fun dias(i: Int) = semana.dias[i].joinToString { nomeDoDia(it).removeSuffix("-feira") }
                 if (passo == 5) Texto("${dias(aberto)} · treino ${treinos[aberto].letra()}", cor = LocalCores.current.fraca)
                 Texto(
-                    when (passo) { 0 -> "Como você quer começar?"; 1 -> "Há quanto tempo você treina?"; 2 -> nivel.titulo; 3 -> divisao.nome; 4 -> "Como dividir a semana?"; else -> treinos[aberto].titulo(e.catalogo) },
+                    when (passo) { 0 -> "Como você quer começar?"; 1 -> "Há quanto tempo você treina?"; 2 -> "Quantos dias por semana?"; 3 -> "Sua semana"; 4 -> "Como dividir a semana?"; else -> treinos[aberto].titulo(e.catalogo) },
                     28, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp),
                 )
                 when (passo) {
@@ -161,13 +163,15 @@ fun NovoPrograma(e: Estado, voltar: () -> Unit, criar: (Divisao, Nivel?) -> Unit
                         Opcao("Montar o meu", !pronto, "Você escolhe, e o app vai ensinando.") { pronto = false }
                     }
                     1 -> Nivel.entries.forEach { Opcao(it.nome, it == nivel, it.tempo) { nivel = it } }
-                    2 -> nivel.divisoes.forEach { d ->
-                        val tamanhos = PRONTOS.getValue(d).map { it.size }
-                        val quantos = if (tamanhos.min() == tamanhos.max()) "${tamanhos.min()}" else "${tamanhos.min()} a ${tamanhos.max()}"
-                        Opcao(d.nome, false, "${d.dias.flatten().size} dias por semana · $quantos exercícios") { divisao = d; passo = 3 }
+                    2 -> POR_DIAS.forEach { (n, d) ->
+                        val nomes = d.fichas().map { it.nome }.distinct().mapIndexed { i, x -> if (i == 0) x else x.lowercase() }
+                        val treinos = if (nomes.size == 1) nomes[0] else nomes.dropLast(1).joinToString() + " e " + nomes.last()
+                        val dica = if (nivel == Nivel.INICIANTE && n == 3) " · bom para começar" else ""
+                        Opcao("$n dias", n == quantos, treinos + dica) { quantos = n }
                     }
                     3 -> {
-                        Texto("${divisao.dias.flatten().size} dias por semana", cor = LocalCores.current.fraca)
+                        Texto("$quantos dias · ${nivel.series(quantos)} séries por exercício", cor = LocalCores.current.fraca)
+                        Texto("Pare cada série sobrando ${nivel.sobrando} repetições.", 14, cor = LocalCores.current.fraca)
                         treinos.forEachIndexed { i, t ->
                             CartaoTreino(t.letra(), t.titulo(e.catalogo), "${t.itens.size} exercícios", acima = dias(i)) { aberto = i; passo = 5 }
                         }
@@ -181,16 +185,17 @@ fun NovoPrograma(e: Estado, voltar: () -> Unit, criar: (Divisao, Nivel?) -> Unit
                             }
                         }
                     }
-                    else -> Divisao.entries.sortedBy { it != Divisao.FULL }.forEach { Opcao(it.nome, it == divisao, it.explica()) { divisao = it } }
+                    else -> Divisao.entries.filter { it.paraMontar }.sortedBy { it != Divisao.FULL }.forEach { Opcao(it.nome, it == divisao, it.explica()) { divisao = it } }
                 }
             }
         }
     }
-    if (passo != 2 && passo != 5) Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
+    if (passo != 5) Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
         when (passo) {
             0 -> Botao("Continuar") { passo = if (pronto) 1 else 4 }
             1 -> Botao("Continuar") { passo = 2 }
-            3 -> Botao("Usar este treino") { criar(divisao, nivel) }
+            2 -> Botao("Continuar") { passo = 3 }
+            3 -> Botao("Usar este treino") { criar(semana, nivel) }
             else -> Botao("Continuar") { criar(divisao, null) }
         }
     }

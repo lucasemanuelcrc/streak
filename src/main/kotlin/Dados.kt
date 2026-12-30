@@ -427,7 +427,7 @@ private fun estadoDe01(json: String, hoje: LocalDate): Estado = JSONObject(json)
     )
 }
 
-private const val VERSAO = 12
+private const val VERSAO = 13
 
 /** A exportação dos seus dados. */
 fun Estado.paraJson(): String = JSONObject().apply {
